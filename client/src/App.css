@@ -1,6 +1,7 @@
 main {
   font-family: system-ui, sans-serif;
   padding: 2rem;
+  max-width: 40rem;
 }
 
 h1 {
@@ -8,6 +9,33 @@ h1 {
 }
 
 p {
-  margin: 0;
+  margin: 0 0 1rem;
   color: #555;
+}
+
+.row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+input {
+  flex: 1;
+  padding: 0.4rem 0.5rem;
+}
+
+button {
+  padding: 0.4rem 0.75rem;
+}
+
+.messages {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.messages li {
+  padding: 0.25rem 0;
+  border-bottom: 1px solid #eee;
 }
