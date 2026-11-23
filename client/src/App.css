@@ -1,7 +1,7 @@
 main {
   font-family: system-ui, sans-serif;
   padding: 2rem;
-  max-width: 40rem;
+  max-width: 56rem;
 }
 
 h1 {
@@ -13,29 +13,15 @@ p {
   color: #555;
 }
 
-.row {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  margin-bottom: 0.75rem;
+.editor {
+  border: 1px solid #ddd;
+  min-height: 20rem;
 }
 
-input {
-  flex: 1;
-  padding: 0.4rem 0.5rem;
+.editor .cm-editor {
+  height: 20rem;
 }
 
-button {
-  padding: 0.4rem 0.75rem;
-}
-
-.messages {
-  margin: 1rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.messages li {
-  padding: 0.25rem 0;
-  border-bottom: 1px solid #eee;
+.editor .cm-scroller {
+  overflow: auto;
 }

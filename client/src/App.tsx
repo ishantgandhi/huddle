@@ -1,15 +1,41 @@
 import { useEffect, useRef, useState } from "react";
+import * as Y from "yjs";
+import { WebsocketProvider } from "y-websocket";
+import { EditorState } from "@codemirror/state";
+import { EditorView, basicSetup } from "codemirror";
+import { yCollab } from "y-codemirror.next";
 import "./App.css";
 
+const DEFAULT_ROOM = "demo";
+
+const USER_COLORS = [
+  { color: "#30bced", colorLight: "#30bced33" },
+  { color: "#6eeb83", colorLight: "#6eeb8333" },
+  { color: "#ffbc42", colorLight: "#ffbc4233" },
+  { color: "#ecd444", colorLight: "#ecd44433" },
+  { color: "#ee6352", colorLight: "#ee635233" },
+  { color: "#9ac2c9", colorLight: "#9ac2c933" },
+  { color: "#8acb88", colorLight: "#8acb8833" },
+  { color: "#1be7ff", colorLight: "#1be7ff33" },
+];
+
+function getRoomFromUrl() {
+  return (
+    new URLSearchParams(window.location.search).get("room")?.trim() ||
+    DEFAULT_ROOM
+  );
+}
+
+function pickUserColor() {
+  return USER_COLORS[Math.floor(Math.random() * USER_COLORS.length)]!;
+}
+
 function App() {
+  const parentRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"checking" | "connected" | "offline">(
     "checking",
   );
-  const [wsStatus, setWsStatus] = useState<"idle" | "open" | "closed">("idle");
-  const [roomId, setRoomId] = useState("demo");
-  const [text, setText] = useState("");
-  const [messages, setMessages] = useState<string[]>([]);
-  const wsRef = useRef<WebSocket | null>(null);
+  const [room] = useState(getRoomFromUrl);
 
   useEffect(() => {
     fetch("https://localhost:1234/health")
@@ -24,34 +50,37 @@ function App() {
   }, []);
 
   useEffect(() => {
-    return () => {
-      wsRef.current?.close();
-    };
-  }, []);
+    const parent = parentRef.current;
+    if (!parent) return;
 
-  function connect() {
-    wsRef.current?.close();
-    setMessages([]);
-    setWsStatus("idle");
+    const ydoc = new Y.Doc();
+    const ytext = ydoc.getText("codemirror");
+    const provider = new WebsocketProvider(
+      "wss://localhost:1234",
+      room,
+      ydoc,
+    );
 
-    const ws = new WebSocket(`wss://localhost:1234/${roomId.trim() || "demo"}`);
-    wsRef.current = ws;
-
-    ws.addEventListener("open", () => setWsStatus("open"));
-    ws.addEventListener("close", () => setWsStatus("closed"));
-    ws.addEventListener("error", () => setWsStatus("closed"));
-    ws.addEventListener("message", (event) => {
-      setMessages((prev) => [...prev, String(event.data)]);
+    const userColor = pickUserColor();
+    provider.awareness.setLocalStateField("user", {
+      name: `User ${Math.floor(Math.random() * 100)}`,
+      color: userColor.color,
+      colorLight: userColor.colorLight,
     });
-  }
 
-  function send() {
-    const ws = wsRef.current;
-    if (!ws || ws.readyState !== WebSocket.OPEN || !text.trim()) return;
-    ws.send(text.trim());
-    setMessages((prev) => [...prev, `you: ${text.trim()}`]);
-    setText("");
-  }
+    const state = EditorState.create({
+      doc: ytext.toString(),
+      extensions: [basicSetup, yCollab(ytext, provider.awareness)],
+    });
+
+    const view = new EditorView({ state, parent });
+
+    return () => {
+      view.destroy();
+      provider.destroy();
+      ydoc.destroy();
+    };
+  }, [room]);
 
   return (
     <main>
@@ -60,40 +89,10 @@ function App() {
         {status === "checking" && "checking server…"}
         {status === "connected" && "server connected"}
         {status === "offline" && "server offline"}
+        {" · "}
+        room: {room}
       </p>
-
-      <div className="row">
-        <input
-          value={roomId}
-          onChange={(e) => setRoomId(e.target.value)}
-          placeholder="room"
-        />
-        <button type="button" onClick={connect}>
-          Join
-        </button>
-        <span>ws: {wsStatus}</span>
-      </div>
-
-      <div className="row">
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") send();
-          }}
-          placeholder="message"
-          disabled={wsStatus !== "open"}
-        />
-        <button type="button" onClick={send} disabled={wsStatus !== "open"}>
-          Send
-        </button>
-      </div>
-
-      <ul className="messages">
-        {messages.map((msg, i) => (
-          <li key={`${i}-${msg}`}>{msg}</li>
-        ))}
-      </ul>
+      <div ref={parentRef} className="editor" />
     </main>
   );
 }
