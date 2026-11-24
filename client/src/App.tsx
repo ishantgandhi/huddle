@@ -8,16 +8,30 @@ import "./App.css";
 
 const DEFAULT_ROOM = "demo";
 
-const USER_COLORS = [
-  { color: "#30bced", colorLight: "#30bced33" },
-  { color: "#6eeb83", colorLight: "#6eeb8333" },
-  { color: "#ffbc42", colorLight: "#ffbc4233" },
-  { color: "#ecd444", colorLight: "#ecd44433" },
-  { color: "#ee6352", colorLight: "#ee635233" },
-  { color: "#9ac2c9", colorLight: "#9ac2c933" },
-  { color: "#8acb88", colorLight: "#8acb8833" },
-  { color: "#1be7ff", colorLight: "#1be7ff33" },
+const NAMES = [
+  "Ada",
+  "Byron",
+  "Curie",
+  "Dijkstra",
+  "Euler",
+  "Feynman",
+  "Gauss",
+  "Hopper",
 ];
+
+const COLORS = [
+  "#e06c75",
+  "#e5c07b",
+  "#98c379",
+  "#56b6c2",
+  "#61afef",
+  "#c678dd",
+  "#d19a66",
+  "#56b6c2",
+];
+
+type LocalUser = { name: string; color: string };
+type PresenceUser = { clientId: number; name: string; color: string };
 
 function getRoomFromUrl() {
   return (
@@ -26,8 +40,12 @@ function getRoomFromUrl() {
   );
 }
 
-function pickUserColor() {
-  return USER_COLORS[Math.floor(Math.random() * USER_COLORS.length)]!;
+function pickLocalUser(): LocalUser {
+  const base = NAMES[Math.floor(Math.random() * NAMES.length)]!;
+  // Suffix so two tabs rarely look like the same person
+  const name = `${base}-${Math.floor(Math.random() * 90 + 10)}`;
+  const color = COLORS[Math.floor(Math.random() * COLORS.length)]!;
+  return { name, color };
 }
 
 function App() {
@@ -36,6 +54,9 @@ function App() {
     "checking",
   );
   const [room] = useState(getRoomFromUrl);
+  // Pick once per tab so React re-renders don't change identity
+  const [localUser] = useState(pickLocalUser);
+  const [here, setHere] = useState<PresenceUser[]>([]);
 
   useEffect(() => {
     fetch("https://localhost:1234/health")
@@ -61,12 +82,24 @@ function App() {
       ydoc,
     );
 
-    const userColor = pickUserColor();
     provider.awareness.setLocalStateField("user", {
-      name: `User ${Math.floor(Math.random() * 100)}`,
-      color: userColor.color,
-      colorLight: userColor.colorLight,
+      name: localUser.name,
+      color: localUser.color,
     });
+
+    const syncHere = () => {
+      const users: PresenceUser[] = [];
+      for (const [clientId, state] of provider.awareness.getStates()) {
+        const user = state.user as { name?: string; color?: string } | undefined;
+        if (user?.name && user?.color) {
+          users.push({ clientId, name: user.name, color: user.color });
+        }
+      }
+      setHere(users);
+    };
+
+    provider.awareness.on("change", syncHere);
+    syncHere();
 
     const state = EditorState.create({
       doc: ytext.toString(),
@@ -76,11 +109,12 @@ function App() {
     const view = new EditorView({ state, parent });
 
     return () => {
+      provider.awareness.off("change", syncHere);
       view.destroy();
       provider.destroy();
       ydoc.destroy();
     };
-  }, [room]);
+  }, [room, localUser]);
 
   return (
     <main>
@@ -91,7 +125,22 @@ function App() {
         {status === "offline" && "server offline"}
         {" · "}
         room: {room}
+        {" · "}
+        you: {localUser.name}
       </p>
+
+      <div className="here">
+        {here.map((user) => (
+          <span
+            key={user.clientId}
+            className="badge"
+            style={{ background: user.color }}
+          >
+            {user.name}
+          </span>
+        ))}
+      </div>
+
       <div ref={parentRef} className="editor" />
     </main>
   );

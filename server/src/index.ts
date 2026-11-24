@@ -7,9 +7,11 @@ import * as Y from "yjs";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import * as syncProtocol from "y-protocols/sync";
+import * as awarenessProtocol from "y-protocols/awareness";
 
-// Outer Yjs message type: 0 = sync (awareness would be 1)
+// Outer Yjs message types (y-websocket protocol)
 const MSG_SYNC = 0;
+const MSG_AWARENESS = 1;
 
 const PORT = 1234;
 const certsDir = join(dirname(fileURLToPath(import.meta.url)), "../certs");
@@ -48,6 +50,9 @@ const wss = new WebSocketServer({ server });
 type Room = {
   ydoc: Y.Doc;
   sockets: Set<WebSocket>;
+  awareness: awarenessProtocol.Awareness;
+  // awareness client IDs controlled by each socket
+  clientIds: Map<WebSocket, Set<number>>;
 };
 const rooms = new Map<string, Room>();
 
@@ -71,7 +76,10 @@ wss.on("connection", (ws, request) => {
     // First client in this room: create doc + socket set
     const ydoc = new Y.Doc();
     const sockets = new Set<WebSocket>();
-    room = { ydoc, sockets };
+    const awareness = new awarenessProtocol.Awareness(ydoc);
+    const clientIds = new Map<WebSocket, Set<number>>();
+    awareness.setLocalState(null);
+    room = { ydoc, sockets, awareness, clientIds };
     rooms.set(roomId, room);
 
     // When the doc changes, wrap the update and fan it out to peers
@@ -88,15 +96,68 @@ wss.on("connection", (ws, request) => {
         }
       }
     });
+
+    awareness.on(
+      "update",
+      (
+        {
+          added,
+          updated,
+          removed,
+        }: { added: number[]; updated: number[]; removed: number[] },
+        origin: unknown,
+      ) => {
+        // Track which awareness client IDs belong to the socket that sent them
+        if (origin instanceof WebSocket) {
+          const ids = clientIds.get(origin) ?? new Set<number>();
+          for (const id of added.concat(updated)) ids.add(id);
+          for (const id of removed) ids.delete(id);
+          clientIds.set(origin, ids);
+        }
+
+        const changedClients = added.concat(updated, removed);
+        const encoder = encoding.createEncoder();
+        encoding.writeVarUint(encoder, MSG_AWARENESS);
+        encoding.writeVarUint8Array(
+          encoder,
+          awarenessProtocol.encodeAwarenessUpdate(awareness, changedClients),
+        );
+        const message = encoding.toUint8Array(encoder);
+
+        for (const socket of sockets) {
+          if (socket === origin) continue;
+          if (socket.readyState === WebSocket.OPEN) {
+            socket.send(message);
+          }
+        }
+      },
+    );
   }
 
   room.sockets.add(ws);
+  room.clientIds.set(ws, new Set());
 
   // Kick off sync: send SyncStep1 so the client can reply with missing state
   const encoder = encoding.createEncoder();
   encoding.writeVarUint(encoder, MSG_SYNC);
   syncProtocol.writeSyncStep1(encoder, room.ydoc);
   ws.send(encoding.toUint8Array(encoder));
+
+  // Catch up the new joiner on existing cursors/presence
+  const states = room.awareness.getStates();
+  if (states.size > 0) {
+    const awarenessEncoder = encoding.createEncoder();
+    encoding.writeVarUint(awarenessEncoder, MSG_AWARENESS); // message type = awareness
+    encoding.writeVarUint8Array(
+      awarenessEncoder,
+      // encode every client currently in the room
+      awarenessProtocol.encodeAwarenessUpdate(
+        room.awareness,
+        Array.from(states.keys()),
+      ),
+    );
+    ws.send(encoding.toUint8Array(awarenessEncoder)); // send only to this socket
+  }
 
   console.log(`joined room: ${roomId} (${room.sockets.size} clients)`);
 
@@ -111,23 +172,37 @@ wss.on("connection", (ws, request) => {
     const decoder = decoding.createDecoder(bytes);
     const messageType = decoding.readVarUint(decoder);
 
-    if (messageType !== MSG_SYNC) return;
+    if (messageType === MSG_AWARENESS) {
+      const update = decoding.readVarUint8Array(decoder);
+      awarenessProtocol.applyAwarenessUpdate(room.awareness, update, ws);
+      return;
+    }
 
-    const reply = encoding.createEncoder();
-    encoding.writeVarUint(reply, MSG_SYNC);
-    // Apply message to the room doc; pass `ws` as origin for update fan-out
-    syncProtocol.readSyncMessage(decoder, reply, room.ydoc, ws);
+    if (messageType === MSG_SYNC) {
+      const reply = encoding.createEncoder();
+      encoding.writeVarUint(reply, MSG_SYNC);
+      // Apply message to the room doc; pass `ws` as origin for update fan-out
+      syncProtocol.readSyncMessage(decoder, reply, room.ydoc, ws);
 
-    // Only send if readSyncMessage wrote a reply (e.g. SyncStep2)
-    if (encoding.length(reply) > 1) {
-      ws.send(encoding.toUint8Array(reply));
+      // Only send if readSyncMessage wrote a reply (e.g. SyncStep2)
+      if (encoding.length(reply) > 1) {
+        ws.send(encoding.toUint8Array(reply));
+      }
     }
   });
 
-  // Drop socket; destroy room when empty
+  // Drop socket; clear its awareness so peers' cursors disappear
   ws.on("close", () => {
+    const ids = Array.from(room.clientIds.get(ws) ?? []);
+    room.clientIds.delete(ws);
     room.sockets.delete(ws);
+
+    if (ids.length > 0) {
+      awarenessProtocol.removeAwarenessStates(room.awareness, ids, null);
+    }
+
     if (room.sockets.size === 0) {
+      room.awareness.destroy();
       room.ydoc.destroy();
       rooms.delete(roomId);
     }
