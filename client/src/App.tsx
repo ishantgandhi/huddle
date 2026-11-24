@@ -6,8 +6,6 @@ import { EditorView, basicSetup } from "codemirror";
 import { yCollab } from "y-codemirror.next";
 import "./App.css";
 
-const DEFAULT_ROOM = "demo";
-
 const NAMES = [
   "Ada",
   "Byron",
@@ -33,16 +31,25 @@ const COLORS = [
 type LocalUser = { name: string; color: string };
 type PresenceUser = { clientId: number; name: string; color: string };
 
-function getRoomFromUrl() {
-  return (
-    new URLSearchParams(window.location.search).get("room")?.trim() ||
-    DEFAULT_ROOM
-  );
+function setRoomInUrl(roomId: string) {
+  const url = new URL(window.location.href);
+  url.searchParams.set("room", roomId);
+  window.history.replaceState(null, "", url);
+}
+
+function getOrCreateRoomId() {
+  const existing = new URLSearchParams(window.location.search)
+    .get("room")
+    ?.trim();
+  if (existing) return existing;
+
+  const roomId = crypto.randomUUID();
+  setRoomInUrl(roomId);
+  return roomId;
 }
 
 function pickLocalUser(): LocalUser {
   const base = NAMES[Math.floor(Math.random() * NAMES.length)]!;
-  // Suffix so two tabs rarely look like the same person
   const name = `${base}-${Math.floor(Math.random() * 90 + 10)}`;
   const color = COLORS[Math.floor(Math.random() * COLORS.length)]!;
   return { name, color };
@@ -53,10 +60,10 @@ function App() {
   const [status, setStatus] = useState<"checking" | "connected" | "offline">(
     "checking",
   );
-  const [room] = useState(getRoomFromUrl);
-  // Pick once per tab so React re-renders don't change identity
+  const [room, setRoom] = useState(getOrCreateRoomId);
   const [localUser] = useState(pickLocalUser);
   const [here, setHere] = useState<PresenceUser[]>([]);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     fetch("https://localhost:1234/health")
@@ -116,6 +123,19 @@ function App() {
     };
   }, [room, localUser]);
 
+  async function copyLink() {
+    await navigator.clipboard.writeText(window.location.href);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  }
+
+  function newRoom() {
+    const roomId = crypto.randomUUID();
+    setRoomInUrl(roomId);
+    setRoom(roomId); // effect cleanup disconnects the old provider
+    setHere([]);
+  }
+
   return (
     <main>
       <h1>Huddle</h1>
@@ -128,6 +148,15 @@ function App() {
         {" · "}
         you: {localUser.name}
       </p>
+
+      <div className="actions">
+        <button type="button" onClick={copyLink}>
+          {copied ? "Copied" : "Copy link"}
+        </button>
+        <button type="button" onClick={newRoom}>
+          New room
+        </button>
+      </div>
 
       <div className="here">
         {here.map((user) => (

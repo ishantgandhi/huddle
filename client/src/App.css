@@ -13,6 +13,16 @@ p {
   color: #555;
 }
 
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.actions button {
+  padding: 0.35rem 0.75rem;
+}
+
 .here {
   display: flex;
   flex-wrap: wrap;

@@ -59,15 +59,16 @@ const rooms = new Map<string, Room>();
 wss.on("connection", (ws, request) => {
   console.log("connection");
 
-  // Room name = URL path, e.g. wss://localhost:1234/demo → "demo"
+  // Room name = URL path, e.g. wss://localhost:1234/<uuid> → uuid
   const roomId = new URL(
     request.url ?? "/",
     "https://localhost",
   ).pathname.replace(/^\/+/, "");
 
-  if (!roomId) {
-    console.error("no room id");
-    ws.close();
+  // Reject empty / oversized / weird paths from untrusted clients
+  if (!roomId || !/^[A-Za-z0-9_-]{1,64}$/.test(roomId)) {
+    console.error("invalid room id", roomId);
+    ws.close(1008, "invalid room");
     return;
   }
 
