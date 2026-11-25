@@ -46,6 +46,22 @@ const server = createServer(
 );
 
 const wss = new WebSocketServer({ server });
+// alive flag per socket: true after connect/pong, cleared each ping cycle
+const alive = new WeakMap<WebSocket, boolean>();
+const pingInterval = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (alive.get(ws) === false) {
+      ws.terminate();
+      continue;
+    }
+    alive.set(ws, false);
+    ws.ping();
+  }
+}, 30000);
+
+wss.on("close", () => {
+  clearInterval(pingInterval);
+});
 
 // One shared Y.Doc + connected sockets per room name
 type Room = {
@@ -59,6 +75,11 @@ const rooms = new Map<string, Room>();
 
 wss.on("connection", (ws, request) => {
   console.log("connection");
+
+  alive.set(ws, true);
+  ws.on("pong", () => {
+    alive.set(ws, true);
+  });
 
   // Room name = URL path, e.g. wss://localhost:1234/<uuid> → uuid
   const roomId = new URL(

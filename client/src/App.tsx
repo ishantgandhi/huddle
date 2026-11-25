@@ -30,6 +30,7 @@ const COLORS = [
 
 type LocalUser = { name: string; color: string };
 type PresenceUser = { clientId: number; name: string; color: string };
+type ConnStatus = "connected" | "connecting" | "disconnected";
 
 function setRoomInUrl(roomId: string) {
   const url = new URL(window.location.href);
@@ -57,9 +58,10 @@ function pickLocalUser(): LocalUser {
 
 function App() {
   const parentRef = useRef<HTMLDivElement>(null);
-  const [status, setStatus] = useState<"checking" | "connected" | "offline">(
+  const [health, setHealth] = useState<"checking" | "connected" | "offline">(
     "checking",
   );
+  const [connStatus, setConnStatus] = useState<ConnStatus>("connecting");
   const [room, setRoom] = useState(getOrCreateRoomId);
   const [localUser] = useState(pickLocalUser);
   const [here, setHere] = useState<PresenceUser[]>([]);
@@ -72,14 +74,16 @@ function App() {
         return res.json();
       })
       .then((data) => {
-        setStatus(data?.ok === true ? "connected" : "offline");
+        setHealth(data?.ok === true ? "connected" : "offline");
       })
-      .catch(() => setStatus("offline"));
+      .catch(() => setHealth("offline"));
   }, []);
 
   useEffect(() => {
     const parent = parentRef.current;
     if (!parent) return;
+
+    setConnStatus("connecting");
 
     const ydoc = new Y.Doc();
     const ytext = ydoc.getText("codemirror");
@@ -88,6 +92,11 @@ function App() {
       room,
       ydoc,
     );
+
+    const onStatus = ({ status }: { status: ConnStatus }) => {
+      setConnStatus(status);
+    };
+    provider.on("status", onStatus);
 
     provider.awareness.setLocalStateField("user", {
       name: localUser.name,
@@ -116,6 +125,7 @@ function App() {
     const view = new EditorView({ state, parent });
 
     return () => {
+      provider.off("status", onStatus);
       provider.awareness.off("change", syncHere);
       view.destroy();
       provider.destroy();
@@ -139,10 +149,13 @@ function App() {
   return (
     <main>
       <h1>Huddle</h1>
-      <p>
-        {status === "checking" && "checking server…"}
-        {status === "connected" && "server connected"}
-        {status === "offline" && "server offline"}
+      <p className="meta">
+        <span className={`conn-dot conn-${connStatus}`} title={connStatus} />
+        <span>{connStatus}</span>
+        {" · "}
+        {health === "checking" && "checking server…"}
+        {health === "connected" && "server ok"}
+        {health === "offline" && "server offline"}
         {" · "}
         room: {room}
         {" · "}
