@@ -8,6 +8,7 @@ import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import * as syncProtocol from "y-protocols/sync";
 import * as awarenessProtocol from "y-protocols/awareness";
+import { saveUpdate } from "./db.js";
 
 // Outer Yjs message types (y-websocket protocol)
 const MSG_SYNC = 0;
@@ -85,6 +86,8 @@ wss.on("connection", (ws, request) => {
 
     // When the doc changes, wrap the update and fan it out to peers
     ydoc.on("update", (update, origin) => {
+      saveUpdate(roomId, update);
+
       const encoder = encoding.createEncoder();
       encoding.writeVarUint(encoder, MSG_SYNC);
       syncProtocol.writeUpdate(encoder, update);
