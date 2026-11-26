@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
+import * as encoding from "lib0/encoding";
+import * as decoding from "lib0/decoding";
 import { EditorState } from "@codemirror/state";
 import { EditorView, basicSetup } from "codemirror";
 import { yCollab } from "y-codemirror.next";
 import "./App.css";
+
+const MSG_RUN = 4;
+const MSG_RUN_EVENT = 5;
 
 const NAMES = [
   "Ada",
@@ -31,6 +36,7 @@ const COLORS = [
 type LocalUser = { name: string; color: string };
 type PresenceUser = { clientId: number; name: string; color: string };
 type ConnStatus = "connected" | "connecting" | "disconnected";
+type RunStatus = "idle" | "running" | "done";
 
 function setRoomInUrl(roomId: string) {
   const url = new URL(window.location.href);
@@ -58,6 +64,7 @@ function pickLocalUser(): LocalUser {
 
 function App() {
   const parentRef = useRef<HTMLDivElement>(null);
+  const providerRef = useRef<WebsocketProvider | null>(null);
   const [health, setHealth] = useState<"checking" | "connected" | "offline">(
     "checking",
   );
@@ -66,6 +73,8 @@ function App() {
   const [localUser] = useState(pickLocalUser);
   const [here, setHere] = useState<PresenceUser[]>([]);
   const [copied, setCopied] = useState(false);
+  const [runStatus, setRunStatus] = useState<RunStatus>("idle");
+  const [runOutput, setRunOutput] = useState("");
 
   useEffect(() => {
     fetch("https://localhost:1234/health")
@@ -84,6 +93,8 @@ function App() {
     if (!parent) return;
 
     setConnStatus("connecting");
+    setRunStatus("idle");
+    setRunOutput("");
 
     const ydoc = new Y.Doc();
     const ytext = ydoc.getText("codemirror");
@@ -92,11 +103,34 @@ function App() {
       room,
       ydoc,
     );
+    providerRef.current = provider;
 
     const onStatus = ({ status }: { status: ConnStatus }) => {
       setConnStatus(status);
     };
     provider.on("status", onStatus);
+
+    // Handle streaming run events from the server
+    provider.messageHandlers[MSG_RUN_EVENT] = (_encoder, decoder) => {
+      const raw = decoding.readVarString(decoder);
+      const event = JSON.parse(raw) as {
+        type: string;
+        text?: string;
+      };
+
+      if (event.type === "start") {
+        setRunStatus("running");
+        setRunOutput("");
+        return;
+      }
+      if (event.type === "chunk" && event.text) {
+        setRunOutput((prev) => (prev ? `${prev} ${event.text}` : event.text!));
+        return;
+      }
+      if (event.type === "end") {
+        setRunStatus("done");
+      }
+    };
 
     provider.awareness.setLocalStateField("user", {
       name: localUser.name,
@@ -130,6 +164,7 @@ function App() {
       view.destroy();
       provider.destroy();
       ydoc.destroy();
+      if (providerRef.current === provider) providerRef.current = null;
     };
   }, [room, localUser]);
 
@@ -144,6 +179,15 @@ function App() {
     setRoomInUrl(roomId);
     setRoom(roomId); // effect cleanup disconnects the old provider
     setHere([]);
+  }
+
+  function run() {
+    const ws = providerRef.current?.ws;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, MSG_RUN);
+    ws.send(encoding.toUint8Array(encoder));
   }
 
   return (
@@ -169,6 +213,13 @@ function App() {
         <button type="button" onClick={newRoom}>
           New room
         </button>
+        <button
+          type="button"
+          onClick={run}
+          disabled={runStatus === "running" || connStatus !== "connected"}
+        >
+          {runStatus === "running" ? "Running…" : "Run"}
+        </button>
       </div>
 
       <div className="here">
@@ -184,6 +235,11 @@ function App() {
       </div>
 
       <div ref={parentRef} className="editor" />
+
+      <section className="run-output">
+        <p className="run-status">run: {runStatus}</p>
+        <pre>{runOutput || " "}</pre>
+      </section>
     </main>
   );
 }

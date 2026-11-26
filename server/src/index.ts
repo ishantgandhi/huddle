@@ -13,9 +13,29 @@ import { saveUpdate } from "./db.js";
 // Outer Yjs message types (y-websocket protocol)
 const MSG_SYNC = 0;
 const MSG_AWARENESS = 1;
+const MSG_RUN = 4;
+const MSG_RUN_EVENT = 5;
 
 const PORT = 1234;
 const certsDir = join(dirname(fileURLToPath(import.meta.url)), "../certs");
+
+const CANNED_WORDS =
+  "The quick brown fox jumps over the lazy dog".split(" ");
+
+type RunEvent =
+| { type: "start" }
+| { type: "chunk"; text: string }
+| { type: "end" }
+| { type: "error"; message: string };
+
+/** Send a run lifecycle event (start / chunk / end) to one socket. */
+function sendRunEvent(ws: WebSocket, event: RunEvent) {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, MSG_RUN_EVENT);
+  encoding.writeVarString(encoder, JSON.stringify(event));
+  ws.send(encoding.toUint8Array(encoder));
+}
 
 // HTTPS server (needed for wss://) + simple /health for the client
 const server = createServer(
@@ -72,6 +92,8 @@ type Room = {
   clientIds: Map<WebSocket, Set<number>>;
 };
 const rooms = new Map<string, Room>();
+
+
 
 wss.on("connection", (ws, request) => {
   console.log("connection");
@@ -186,6 +208,15 @@ wss.on("connection", (ws, request) => {
 
   console.log(`joined room: ${roomId} (${room.sockets.size} clients)`);
 
+  let runTimer: ReturnType<typeof setInterval> | null = null;
+
+  function stopRun() {
+    if (runTimer !== null) {
+      clearInterval(runTimer);
+      runTimer = null;
+    }
+  }
+
   ws.on("error", console.error);
 
   // Handle incoming Yjs sync frames from this client
@@ -213,11 +244,34 @@ wss.on("connection", (ws, request) => {
       if (encoding.length(reply) > 1) {
         ws.send(encoding.toUint8Array(reply));
       }
+      return;
+    }
+
+    // Fake streaming run: start → word chunks → end
+    if (messageType === MSG_RUN) {
+      stopRun();
+      let i = 0;
+      sendRunEvent(ws, { type: "start" });
+
+      runTimer = setInterval(() => {
+        if (ws.readyState !== WebSocket.OPEN) {
+          stopRun();
+          return;
+        }
+        if (i >= CANNED_WORDS.length) {
+          sendRunEvent(ws, { type: "end" });
+          stopRun();
+          return;
+        }
+        sendRunEvent(ws, { type: "chunk", text: CANNED_WORDS[i++] });
+      }, 50);
     }
   });
 
   // Drop socket; clear its awareness so peers' cursors disappear
   ws.on("close", () => {
+    stopRun();
+
     const ids = Array.from(room.clientIds.get(ws) ?? []);
     room.clientIds.delete(ws);
     room.sockets.delete(ws);
