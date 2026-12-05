@@ -2,6 +2,9 @@ import { createServer } from "node:https";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { config as loadEnv } from "dotenv";
+import { streamText } from "ai";
+import { google } from "@ai-sdk/google";
 import { WebSocketServer, WebSocket } from "ws";
 import * as Y from "yjs";
 import * as encoding from "lib0/encoding";
@@ -10,6 +13,9 @@ import * as syncProtocol from "y-protocols/sync";
 import * as awarenessProtocol from "y-protocols/awareness";
 import { saveUpdate } from "./db.js";
 
+const __dirname = dirname(fileURLToPath(import.meta.url));
+loadEnv({ path: join(__dirname, "../.env") });
+
 // Outer Yjs message types (y-websocket protocol)
 const MSG_SYNC = 0;
 const MSG_AWARENESS = 1;
@@ -17,10 +23,7 @@ const MSG_RUN = 4;
 const MSG_RUN_EVENT = 5;
 
 const PORT = 1234;
-const certsDir = join(dirname(fileURLToPath(import.meta.url)), "../certs");
-
-const CANNED_WORDS =
-  "The quick brown fox jumps over the lazy dog".split(" ");
+const certsDir = join(__dirname, "../certs");
 
 type RunEvent =
 | { type: "start" }
@@ -208,13 +211,11 @@ wss.on("connection", (ws, request) => {
 
   console.log(`joined room: ${roomId} (${room.sockets.size} clients)`);
 
-  let runTimer: ReturnType<typeof setInterval> | null = null;
+  let runAbort: AbortController | null = null;
 
   function stopRun() {
-    if (runTimer !== null) {
-      clearInterval(runTimer);
-      runTimer = null;
-    }
+    runAbort?.abort();
+    runAbort = null;
   }
 
   ws.on("error", console.error);
@@ -247,24 +248,51 @@ wss.on("connection", (ws, request) => {
       return;
     }
 
-    // Fake streaming run: start → word chunks → end
+    // Stream Gemini output for the shared editor prompt
     if (messageType === MSG_RUN) {
       stopRun();
-      let i = 0;
-      sendRunEvent(ws, { type: "start" });
+      const ac = new AbortController();
+      runAbort = ac;
 
-      runTimer = setInterval(() => {
-        if (ws.readyState !== WebSocket.OPEN) {
-          stopRun();
-          return;
+      void (async () => {
+        try {
+          // Must match client: ydoc.getText("codemirror")
+          const prompt = room.ydoc.getText("codemirror").toString().trim();
+          if (!prompt) {
+            sendRunEvent(ws, { type: "error", message: "Prompt is empty" });
+            return;
+          }
+
+          sendRunEvent(ws, { type: "start" });
+
+          const result = streamText({
+            model: google("gemini-3.8-flash"),
+            prompt,
+            abortSignal: ac.signal,
+          });
+
+          for await (const text of result.textStream) {
+            if (ac.signal.aborted) break;
+            // Clicker left — cancel the model so we stop paying for unread tokens
+            if (ws.readyState !== WebSocket.OPEN) {
+              ac.abort();
+              break;
+            }
+            sendRunEvent(ws, { type: "chunk", text });
+          }
+
+          if (!ac.signal.aborted && ws.readyState === WebSocket.OPEN) {
+            sendRunEvent(ws, { type: "end" });
+          }
+        } catch (err) {
+          if (ac.signal.aborted) return;
+          const message =
+            err instanceof Error ? err.message : "run failed";
+          sendRunEvent(ws, { type: "error", message });
+        } finally {
+          if (runAbort === ac) runAbort = null;
         }
-        if (i >= CANNED_WORDS.length) {
-          sendRunEvent(ws, { type: "end" });
-          stopRun();
-          return;
-        }
-        sendRunEvent(ws, { type: "chunk", text: CANNED_WORDS[i++] });
-      }, 50);
+      })();
     }
   });
 

@@ -116,6 +116,7 @@ function App() {
       const event = JSON.parse(raw) as {
         type: string;
         text?: string;
+        message?: string;
       };
 
       if (event.type === "start") {
@@ -124,11 +125,19 @@ function App() {
         return;
       }
       if (event.type === "chunk" && event.text) {
-        setRunOutput((prev) => (prev ? `${prev} ${event.text}` : event.text!));
+        // Model chunks are raw text pieces — concatenate as-is
+        setRunOutput((prev) => prev + event.text);
         return;
       }
       if (event.type === "end") {
         setRunStatus("done");
+        return;
+      }
+      if (event.type === "error") {
+        setRunStatus("done");
+        setRunOutput((prev) =>
+          prev ? `${prev}\n\nError: ${event.message ?? "run failed"}` : `Error: ${event.message ?? "run failed"}`,
+        );
       }
     };
 
