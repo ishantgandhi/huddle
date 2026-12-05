@@ -40,6 +40,26 @@ function sendRunEvent(ws: WebSocket, event: RunEvent) {
   ws.send(encoding.toUint8Array(encoder));
 }
 
+function broadcastRunEvent(room: Room, event: RunEvent) {
+  for (const socket of room.sockets) {
+    if (socket.readyState === WebSocket.OPEN) {
+      sendRunEvent(socket, event);
+    }
+  }
+}
+
+function stopRoomRun(room: Room) {
+  room.runAbort?.abort();
+  room.runAbort = null;
+}
+
+function roomHasListeners(room: Room) {
+  for (const socket of room.sockets) {
+    if (socket.readyState === WebSocket.OPEN) return true;
+  }
+  return false;
+}
+
 // HTTPS server (needed for wss://) + simple /health for the client
 const server = createServer(
   {
@@ -93,6 +113,8 @@ type Room = {
   awareness: awarenessProtocol.Awareness;
   // awareness client IDs controlled by each socket
   clientIds: Map<WebSocket, Set<number>>;
+  // active model stream for this room (abort only when room empties)
+  runAbort: AbortController | null;
 };
 const rooms = new Map<string, Room>();
 
@@ -127,7 +149,7 @@ wss.on("connection", (ws, request) => {
     const awareness = new awarenessProtocol.Awareness(ydoc);
     const clientIds = new Map<WebSocket, Set<number>>();
     awareness.setLocalState(null);
-    room = { ydoc, sockets, awareness, clientIds };
+    room = { ydoc, sockets, awareness, clientIds, runAbort: null };
     rooms.set(roomId, room);
 
     // When the doc changes, wrap the update and fan it out to peers
@@ -211,13 +233,6 @@ wss.on("connection", (ws, request) => {
 
   console.log(`joined room: ${roomId} (${room.sockets.size} clients)`);
 
-  let runAbort: AbortController | null = null;
-
-  function stopRun() {
-    runAbort?.abort();
-    runAbort = null;
-  }
-
   ws.on("error", console.error);
 
   // Handle incoming Yjs sync frames from this client
@@ -250,20 +265,23 @@ wss.on("connection", (ws, request) => {
 
     // Stream Gemini output for the shared editor prompt
     if (messageType === MSG_RUN) {
-      stopRun();
+      stopRoomRun(room);
       const ac = new AbortController();
-      runAbort = ac;
+      room.runAbort = ac;
 
       void (async () => {
         try {
           // Must match client: ydoc.getText("codemirror")
           const prompt = room.ydoc.getText("codemirror").toString().trim();
           if (!prompt) {
-            sendRunEvent(ws, { type: "error", message: "Prompt is empty" });
+            broadcastRunEvent(room, {
+              type: "error",
+              message: "Prompt is empty",
+            });
             return;
           }
 
-          sendRunEvent(ws, { type: "start" });
+          broadcastRunEvent(room, { type: "start" });
 
           const result = streamText({
             model: google("gemini-3.8-flash"),
@@ -273,24 +291,24 @@ wss.on("connection", (ws, request) => {
 
           for await (const text of result.textStream) {
             if (ac.signal.aborted) break;
-            // Clicker left — cancel the model so we stop paying for unread tokens
-            if (ws.readyState !== WebSocket.OPEN) {
+            // Only cancel when nobody is left to receive the stream
+            if (!roomHasListeners(room)) {
               ac.abort();
               break;
             }
-            sendRunEvent(ws, { type: "chunk", text });
+            broadcastRunEvent(room, { type: "chunk", text });
           }
 
-          if (!ac.signal.aborted && ws.readyState === WebSocket.OPEN) {
-            sendRunEvent(ws, { type: "end" });
+          if (!ac.signal.aborted && roomHasListeners(room)) {
+            broadcastRunEvent(room, { type: "end" });
           }
         } catch (err) {
           if (ac.signal.aborted) return;
           const message =
             err instanceof Error ? err.message : "run failed";
-          sendRunEvent(ws, { type: "error", message });
+          broadcastRunEvent(room, { type: "error", message });
         } finally {
-          if (runAbort === ac) runAbort = null;
+          if (room.runAbort === ac) room.runAbort = null;
         }
       })();
     }
@@ -298,8 +316,6 @@ wss.on("connection", (ws, request) => {
 
   // Drop socket; clear its awareness so peers' cursors disappear
   ws.on("close", () => {
-    stopRun();
-
     const ids = Array.from(room.clientIds.get(ws) ?? []);
     room.clientIds.delete(ws);
     room.sockets.delete(ws);
@@ -308,7 +324,9 @@ wss.on("connection", (ws, request) => {
       awarenessProtocol.removeAwarenessStates(room.awareness, ids, null);
     }
 
+    // Abort the model only when the room is empty
     if (room.sockets.size === 0) {
+      stopRoomRun(room);
       room.awareness.destroy();
       room.ydoc.destroy();
       rooms.delete(roomId);
