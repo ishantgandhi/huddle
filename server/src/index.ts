@@ -1,124 +1,35 @@
-import { createServer } from "node:https";
-import { readFileSync } from "node:fs";
+// Entry point: loads env, builds HTTP + WebSocket servers, and wires connections. Started by npm run dev.
+
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { config as loadEnv } from "dotenv";
-import { streamText } from "ai";
-import { google } from "@ai-sdk/google";
-import { WebSocketServer, WebSocket } from "ws";
-import * as Y from "yjs";
+import { WebSocketServer } from "ws";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import * as syncProtocol from "y-protocols/sync";
 import * as awarenessProtocol from "y-protocols/awareness";
-import { saveUpdate } from "./db.js";
+import { MSG_SYNC, MSG_AWARENESS, MSG_RUN } from "./constants.js";
+import { createHttpsServer } from "./http.js";
+import { alive, startHeartbeat } from "./heartbeat.js";
+import { rooms, createRoom } from "./rooms.js";
+import { sendRunEvent } from "./protocol.js";
+import { handleSync } from "./handlers/sync.js";
+import { handleAwareness } from "./handlers/awareness.js";
+import { handleRun, stopRoomRun } from "./handlers/run.js";
 
+/** Absolute path of this file's folder, used to find server/.env. */
 const __dirname = dirname(fileURLToPath(import.meta.url));
 loadEnv({ path: join(__dirname, "../.env") });
 
-// Outer Yjs message types (y-websocket protocol)
-const MSG_SYNC = 0;
-const MSG_AWARENESS = 1;
-const MSG_RUN = 4;
-const MSG_RUN_EVENT = 5;
-
+/** Port the HTTPS and WebSocket servers listen on. */
 const PORT = 1234;
-const certsDir = join(__dirname, "../certs");
 
-type RunEvent =
-  | { type: "start" }
-  | { type: "chunk"; text: string }
-  | { type: "end" }
-  | { type: "error"; message: string }
-  | { type: "snapshot"; text: string; running: boolean };
+/** HTTPS server shared with the WebSocket layer. */
+const server = createHttpsServer();
 
-/** Send a run lifecycle event (start / chunk / end) to one socket. */
-function sendRunEvent(ws: WebSocket, event: RunEvent) {
-  if (ws.readyState !== WebSocket.OPEN) return;
-  const encoder = encoding.createEncoder();
-  encoding.writeVarUint(encoder, MSG_RUN_EVENT);
-  encoding.writeVarString(encoder, JSON.stringify(event));
-  ws.send(encoding.toUint8Array(encoder));
-}
-
-function broadcastRunEvent(room: Room, event: RunEvent) {
-  for (const socket of room.sockets) {
-    if (socket.readyState === WebSocket.OPEN) {
-      sendRunEvent(socket, event);
-    }
-  }
-}
-
-function stopRoomRun(room: Room) {
-  room.runAbort?.abort();
-  room.runAbort = null;
-}
-
-function roomHasListeners(room: Room) {
-  for (const socket of room.sockets) {
-    if (socket.readyState === WebSocket.OPEN) return true;
-  }
-  return false;
-}
-
-// HTTPS server (needed for wss://) + simple /health for the client
-const server = createServer(
-  {
-    cert: readFileSync(join(certsDir, "cert.pem")),
-    key: readFileSync(join(certsDir, "key.pem")),
-  },
-  (req, res) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-
-    if (req.method === "OPTIONS") {
-      res.writeHead(204);
-      res.end();
-      return;
-    }
-
-    if (req.method === "GET" && req.url === "/health") {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ok: true }));
-      return;
-    }
-
-    res.writeHead(404, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: "not found" }));
-  },
-);
-
+/** WebSocket server attached to the HTTPS server. */
 const wss = new WebSocketServer({ server });
-// alive flag per socket: true after connect/pong, cleared each ping cycle
-const alive = new WeakMap<WebSocket, boolean>();
-const pingInterval = setInterval(() => {
-  for (const ws of wss.clients) {
-    if (alive.get(ws) === false) {
-      ws.terminate();
-      continue;
-    }
-    alive.set(ws, false);
-    ws.ping();
-  }
-}, 30000);
-
-wss.on("close", () => {
-  clearInterval(pingInterval);
-});
-
-// One shared Y.Doc + connected sockets per room name
-type Room = {
-  ydoc: Y.Doc;
-  sockets: Set<WebSocket>;
-  awareness: awarenessProtocol.Awareness;
-  // awareness client IDs controlled by each socket
-  clientIds: Map<WebSocket, Set<number>>;
-  // active model stream for this room (abort only when room empties)
-  runAbort: AbortController | null;
-  run: { running: boolean; text: string };
-};
-const rooms = new Map<string, Room>();
+startHeartbeat(wss);
 
 wss.on("connection", (ws, request) => {
   console.log("connection");
@@ -143,74 +54,7 @@ wss.on("connection", (ws, request) => {
 
   let room = rooms.get(roomId);
   if (!room) {
-    // First client in this room: create doc + socket set
-    const ydoc = new Y.Doc();
-    const sockets = new Set<WebSocket>();
-    const awareness = new awarenessProtocol.Awareness(ydoc);
-    const clientIds = new Map<WebSocket, Set<number>>();
-    awareness.setLocalState(null);
-    room = {
-      ydoc,
-      sockets,
-      awareness,
-      clientIds,
-      runAbort: null,
-      run: { running: false, text: "" },
-    };
-    rooms.set(roomId, room);
-
-    // When the doc changes, wrap the update and fan it out to peers
-    ydoc.on("update", (update, origin) => {
-      saveUpdate(roomId, update);
-
-      const encoder = encoding.createEncoder();
-      encoding.writeVarUint(encoder, MSG_SYNC);
-      syncProtocol.writeUpdate(encoder, update);
-      const message = encoding.toUint8Array(encoder);
-
-      for (const socket of sockets) {
-        if (socket === origin) continue; // don't echo back to the sender
-        if (socket.readyState === WebSocket.OPEN) {
-          socket.send(message);
-        }
-      }
-    });
-
-    awareness.on(
-      "update",
-      (
-        {
-          added,
-          updated,
-          removed,
-        }: { added: number[]; updated: number[]; removed: number[] },
-        origin: unknown,
-      ) => {
-        // Track which awareness client IDs belong to the socket that sent them
-        if (origin instanceof WebSocket) {
-          const ids = clientIds.get(origin) ?? new Set<number>();
-          for (const id of added.concat(updated)) ids.add(id);
-          for (const id of removed) ids.delete(id);
-          clientIds.set(origin, ids);
-        }
-
-        const changedClients = added.concat(updated, removed);
-        const encoder = encoding.createEncoder();
-        encoding.writeVarUint(encoder, MSG_AWARENESS);
-        encoding.writeVarUint8Array(
-          encoder,
-          awarenessProtocol.encodeAwarenessUpdate(awareness, changedClients),
-        );
-        const message = encoding.toUint8Array(encoder);
-
-        for (const socket of sockets) {
-          if (socket === origin) continue;
-          if (socket.readyState === WebSocket.OPEN) {
-            socket.send(message);
-          }
-        }
-      },
-    );
+    room = createRoom(roomId);
   }
 
   room.sockets.add(ws);
@@ -239,14 +83,13 @@ wss.on("connection", (ws, request) => {
   }
 
   console.log(`joined room: ${roomId} (${room.sockets.size} clients)`);
-  if (room.run.running || room.run.text) {
-    sendRunEvent(ws, {
-        type: "snapshot",
-        text: room.run.text,
-        running: room.run.running,
-      },
-    );
-  }
+
+  // Always send a snapshot so reconnecting clients un-stick their Run button
+  sendRunEvent(ws, {
+    type: "snapshot",
+    text: room.run.text,
+    running: room.run.running,
+  });
 
   ws.on("error", console.error);
 
@@ -260,77 +103,17 @@ wss.on("connection", (ws, request) => {
     const messageType = decoding.readVarUint(decoder);
 
     if (messageType === MSG_AWARENESS) {
-      const update = decoding.readVarUint8Array(decoder);
-      awarenessProtocol.applyAwarenessUpdate(room.awareness, update, ws);
+      handleAwareness(ws, decoder, room);
       return;
     }
 
     if (messageType === MSG_SYNC) {
-      const reply = encoding.createEncoder();
-      encoding.writeVarUint(reply, MSG_SYNC);
-      // Apply message to the room doc; pass `ws` as origin for update fan-out
-      syncProtocol.readSyncMessage(decoder, reply, room.ydoc, ws);
-
-      // Only send if readSyncMessage wrote a reply (e.g. SyncStep2)
-      if (encoding.length(reply) > 1) {
-        ws.send(encoding.toUint8Array(reply));
-      }
+      handleSync(ws, decoder, room);
       return;
     }
 
-    // Stream Gemini output for the shared editor prompt
     if (messageType === MSG_RUN) {
-      stopRoomRun(room);
-      const ac = new AbortController();
-      room.runAbort = ac;
-
-      void (async () => {
-        try {
-          // Must match client: ydoc.getText("codemirror")
-          const prompt = room.ydoc.getText("codemirror").toString().trim();
-          if (!prompt) {
-            room.run.running = false;
-            broadcastRunEvent(room, {
-              type: "error",
-              message: "Prompt is empty",
-            });
-            return;
-          }
-
-          room.run.running = true;
-          room.run.text = "";
-          broadcastRunEvent(room, { type: "start" });
-
-          const result = streamText({
-            model: google("gemini-3.8-flash"),
-            prompt,
-            abortSignal: ac.signal,
-          });
-
-          for await (const text of result.textStream) {
-            if (ac.signal.aborted) break;
-            // Only cancel when nobody is left to receive the stream
-            if (!roomHasListeners(room)) {
-              ac.abort();
-              break;
-            }
-            room.run.text += text;
-            // Broadcast only the new piece; client concatenates
-            broadcastRunEvent(room, { type: "chunk", text });
-          }
-
-          if (!ac.signal.aborted && roomHasListeners(room)) {
-            broadcastRunEvent(room, { type: "end" });
-          }
-        } catch (err) {
-          if (ac.signal.aborted) return;
-          const message = err instanceof Error ? err.message : "run failed";
-          broadcastRunEvent(room, { type: "error", message });
-        } finally {
-          room.run.running = false;
-          if (room.runAbort === ac) room.runAbort = null;
-        }
-      })();
+      handleRun(ws, room);
     }
   });
 

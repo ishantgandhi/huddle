@@ -75,6 +75,7 @@ function App() {
   const [copied, setCopied] = useState(false);
   const [runStatus, setRunStatus] = useState<RunStatus>("idle");
   const [runOutput, setRunOutput] = useState("");
+  const [busyNotice, setBusyNotice] = useState("");
 
   useEffect(() => {
     fetch("https://localhost:1234/health")
@@ -121,6 +122,7 @@ function App() {
       };
 
       if (event.type === "start") {
+        setBusyNotice("");
         setRunStatus("running");
         setRunOutput("");
         return;
@@ -132,14 +134,23 @@ function App() {
       }
       if (event.type === "snapshot" && event.text != null) {
         setRunOutput(event.text);
-        setRunStatus(event.running ? "running" : "done");
+        if (event.running) setRunStatus("running");
+        else if (event.text) setRunStatus("done");
+        else setRunStatus("idle");
+        return;
+      }
+      if (event.type === "busy") {
+        // Don't touch output or status — live stream keeps going
+        setBusyNotice("A run is already in progress.");
         return;
       }
       if (event.type === "end") {
+        setBusyNotice("");
         setRunStatus("done");
         return;
       }
       if (event.type === "error") {
+        setBusyNotice("");
         setRunStatus("done");
         setRunOutput((prev) =>
           prev
@@ -255,6 +266,7 @@ function App() {
 
       <section className="run-output">
         <p className="run-status">run: {runStatus}</p>
+        {busyNotice && <p className="busy-notice">{busyNotice}</p>}
         <pre>{runOutput || " "}</pre>
       </section>
     </main>
