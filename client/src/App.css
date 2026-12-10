@@ -96,6 +96,8 @@ p {
   margin: 0;
   padding: 0.75rem;
   min-height: 4rem;
+  max-height: 16rem;
+  overflow: auto;
   border: 1px solid #ddd;
   background: #fafafa;
   white-space: pre-wrap;

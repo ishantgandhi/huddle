@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import * as encoding from "lib0/encoding";
@@ -62,9 +62,52 @@ function pickLocalUser(): LocalUser {
   return { name, color };
 }
 
+/** Output panel that only auto-scrolls when the user is already at the bottom. */
+const RunOutputPanel = memo(function RunOutputPanel({
+  runStatus,
+  busyNotice,
+  runOutput,
+}: {
+  runStatus: RunStatus;
+  busyNotice: string;
+  runOutput: string;
+}) {
+  const preRef = useRef<HTMLPreElement>(null);
+  // True while the user is scrolled to the bottom; skip auto-scroll if they scrolled up
+  const stickToBottomRef = useRef(true);
+
+  useEffect(() => {
+    const el = preRef.current;
+    if (!el || !stickToBottomRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [runOutput]);
+
+  /** Remember whether the user is still at the bottom after they scroll. */
+  function onScroll() {
+    const el = preRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    stickToBottomRef.current = distanceFromBottom < 8;
+  }
+
+  return (
+    <section className="run-output">
+      <p className="run-status">run: {runStatus}</p>
+      {busyNotice && <p className="busy-notice">{busyNotice}</p>}
+      <pre ref={preRef} onScroll={onScroll}>
+        {runOutput || " "}
+      </pre>
+    </section>
+  );
+});
+
 function App() {
   const parentRef = useRef<HTMLDivElement>(null);
   const providerRef = useRef<WebsocketProvider | null>(null);
+  // Full streamed text waiting to be painted; flushed at most once per frame
+  const outputBufferRef = useRef("");
+  // Pending requestAnimationFrame id for a buffered flush
+  const rafRef = useRef<number | null>(null);
   const [health, setHealth] = useState<"checking" | "connected" | "offline">(
     "checking",
   );
@@ -96,6 +139,34 @@ function App() {
     setConnStatus("connecting");
     setRunStatus("idle");
     setRunOutput("");
+    outputBufferRef.current = "";
+
+    /** Cancel a scheduled paint and drop buffered text. */
+    function cancelPendingAndClearBuffer() {
+      if (rafRef.current != null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      outputBufferRef.current = "";
+    }
+
+    /** Write the buffer into React state right now (cancels any pending rAF). */
+    function flushOutputNow() {
+      if (rafRef.current != null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      setRunOutput(outputBufferRef.current);
+    }
+
+    /** Schedule at most one state update per animation frame. */
+    function scheduleFlush() {
+      if (rafRef.current != null) return;
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null;
+        setRunOutput(outputBufferRef.current);
+      });
+    }
 
     const ydoc = new Y.Doc();
     const ytext = ydoc.getText("codemirror");
@@ -122,6 +193,7 @@ function App() {
       };
 
       if (event.type === "start") {
+        cancelPendingAndClearBuffer();
         setBusyNotice("");
         setRunStatus("running");
         setRunOutput("");
@@ -129,10 +201,13 @@ function App() {
       }
       if (event.type === "chunk" && event.text) {
         // Model chunks are raw text pieces — concatenate as-is
-        setRunOutput((prev) => prev + event.text);
+        outputBufferRef.current += event.text;
+        scheduleFlush();
         return;
       }
       if (event.type === "snapshot" && event.text != null) {
+        cancelPendingAndClearBuffer();
+        outputBufferRef.current = event.text;
         setRunOutput(event.text);
         if (event.running) setRunStatus("running");
         else if (event.text) setRunStatus("done");
@@ -145,18 +220,20 @@ function App() {
         return;
       }
       if (event.type === "end") {
+        flushOutputNow();
         setBusyNotice("");
         setRunStatus("done");
         return;
       }
       if (event.type === "error") {
+        flushOutputNow();
         setBusyNotice("");
         setRunStatus("done");
-        setRunOutput((prev) =>
-          prev
-            ? `${prev}\n\nError: ${event.message ?? "run failed"}`
-            : `Error: ${event.message ?? "run failed"}`,
-        );
+        const message = event.message ?? "run failed";
+        outputBufferRef.current = outputBufferRef.current
+          ? `${outputBufferRef.current}\n\nError: ${message}`
+          : `Error: ${message}`;
+        setRunOutput(outputBufferRef.current);
       }
     };
 
@@ -187,6 +264,7 @@ function App() {
     const view = new EditorView({ state, parent });
 
     return () => {
+      cancelPendingAndClearBuffer();
       provider.off("status", onStatus);
       provider.awareness.off("change", syncHere);
       view.destroy();
@@ -264,11 +342,11 @@ function App() {
 
       <div ref={parentRef} className="editor" />
 
-      <section className="run-output">
-        <p className="run-status">run: {runStatus}</p>
-        {busyNotice && <p className="busy-notice">{busyNotice}</p>}
-        <pre>{runOutput || " "}</pre>
-      </section>
+      <RunOutputPanel
+        runStatus={runStatus}
+        busyNotice={busyNotice}
+        runOutput={runOutput}
+      />
     </main>
   );
 }
