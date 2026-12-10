@@ -26,10 +26,11 @@ const PORT = 1234;
 const certsDir = join(__dirname, "../certs");
 
 type RunEvent =
-| { type: "start" }
-| { type: "chunk"; text: string }
-| { type: "end" }
-| { type: "error"; message: string };
+  | { type: "start" }
+  | { type: "chunk"; text: string }
+  | { type: "end" }
+  | { type: "error"; message: string }
+  | { type: "snapshot"; text: string; running: boolean };
 
 /** Send a run lifecycle event (start / chunk / end) to one socket. */
 function sendRunEvent(ws: WebSocket, event: RunEvent) {
@@ -115,10 +116,9 @@ type Room = {
   clientIds: Map<WebSocket, Set<number>>;
   // active model stream for this room (abort only when room empties)
   runAbort: AbortController | null;
+  run: { running: boolean; text: string };
 };
 const rooms = new Map<string, Room>();
-
-
 
 wss.on("connection", (ws, request) => {
   console.log("connection");
@@ -149,7 +149,14 @@ wss.on("connection", (ws, request) => {
     const awareness = new awarenessProtocol.Awareness(ydoc);
     const clientIds = new Map<WebSocket, Set<number>>();
     awareness.setLocalState(null);
-    room = { ydoc, sockets, awareness, clientIds, runAbort: null };
+    room = {
+      ydoc,
+      sockets,
+      awareness,
+      clientIds,
+      runAbort: null,
+      run: { running: false, text: "" },
+    };
     rooms.set(roomId, room);
 
     // When the doc changes, wrap the update and fan it out to peers
@@ -232,6 +239,14 @@ wss.on("connection", (ws, request) => {
   }
 
   console.log(`joined room: ${roomId} (${room.sockets.size} clients)`);
+  if (room.run.running || room.run.text) {
+    sendRunEvent(ws, {
+        type: "snapshot",
+        text: room.run.text,
+        running: room.run.running,
+      },
+    );
+  }
 
   ws.on("error", console.error);
 
@@ -274,6 +289,7 @@ wss.on("connection", (ws, request) => {
           // Must match client: ydoc.getText("codemirror")
           const prompt = room.ydoc.getText("codemirror").toString().trim();
           if (!prompt) {
+            room.run.running = false;
             broadcastRunEvent(room, {
               type: "error",
               message: "Prompt is empty",
@@ -281,6 +297,8 @@ wss.on("connection", (ws, request) => {
             return;
           }
 
+          room.run.running = true;
+          room.run.text = "";
           broadcastRunEvent(room, { type: "start" });
 
           const result = streamText({
@@ -296,6 +314,8 @@ wss.on("connection", (ws, request) => {
               ac.abort();
               break;
             }
+            room.run.text += text;
+            // Broadcast only the new piece; client concatenates
             broadcastRunEvent(room, { type: "chunk", text });
           }
 
@@ -304,10 +324,10 @@ wss.on("connection", (ws, request) => {
           }
         } catch (err) {
           if (ac.signal.aborted) return;
-          const message =
-            err instanceof Error ? err.message : "run failed";
+          const message = err instanceof Error ? err.message : "run failed";
           broadcastRunEvent(room, { type: "error", message });
         } finally {
+          room.run.running = false;
           if (room.runAbort === ac) room.runAbort = null;
         }
       })();

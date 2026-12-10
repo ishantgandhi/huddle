@@ -117,6 +117,7 @@ function App() {
         type: string;
         text?: string;
         message?: string;
+        running?: boolean;
       };
 
       if (event.type === "start") {
@@ -129,6 +130,11 @@ function App() {
         setRunOutput((prev) => prev + event.text);
         return;
       }
+      if (event.type === "snapshot" && event.text != null) {
+        setRunOutput(event.text);
+        setRunStatus(event.running ? "running" : "done");
+        return;
+      }
       if (event.type === "end") {
         setRunStatus("done");
         return;
@@ -136,7 +142,9 @@ function App() {
       if (event.type === "error") {
         setRunStatus("done");
         setRunOutput((prev) =>
-          prev ? `${prev}\n\nError: ${event.message ?? "run failed"}` : `Error: ${event.message ?? "run failed"}`,
+          prev
+            ? `${prev}\n\nError: ${event.message ?? "run failed"}`
+            : `Error: ${event.message ?? "run failed"}`,
         );
       }
     };
