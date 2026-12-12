@@ -45,15 +45,69 @@
 
 .room-name {
   margin: 0;
+  padding: 0.25rem 0.45rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
   font-size: 0.95rem;
   font-weight: 500;
   color: var(--text);
   text-align: center;
   justify-self: center;
   max-width: 40vw;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+
+.room-name:hover {
+  background: #f3f4f6;
+}
+
+.room-name:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.room-name-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+}
+
+.room-name-edit {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.room-name:hover .room-name-edit,
+.room-name:focus-visible .room-name-edit {
+  opacity: 1;
+}
+
+.room-name-input {
+  justify-self: center;
+  width: min(40vw, 16rem);
+  margin: 0;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-align: center;
+  color: var(--text);
+}
+
+.room-name-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .topbar-right {
@@ -61,6 +115,43 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
+}
+
+.btn-invite {
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-invite:hover {
+  background: #f9fafb;
+}
+
+.btn-invite:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 0.55rem 0.9rem;
+  border-radius: 999px;
+  background: #111827;
+  color: #ffffff;
+  font-size: 0.85rem;
+  box-shadow: var(--shadow);
+  pointer-events: none;
 }
 
 .conn-dot {
@@ -615,6 +706,20 @@
   text-align: center;
 }
 
+.join-field {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  text-align: left;
+}
+
+.join-field span {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
 .join-modal input {
   width: 100%;
   padding: 0.65rem 0.75rem;
@@ -702,7 +807,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .people-panel,
-  .btn-send {
+  .btn-send,
+  .room-name-edit {
     transition: none;
   }
 

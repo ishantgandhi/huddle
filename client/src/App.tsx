@@ -14,7 +14,7 @@ import {
   saveName,
   MAX_NAME_LENGTH,
 } from "./identity";
-import { MOCK_MESSAGES, MOCK_PEOPLE, MOCK_ROOM_NAME, type MockStats } from "./mock";
+import { MOCK_MESSAGES, MOCK_PEOPLE, type MockStats } from "./mock";
 import "./App.css";
 
 const MSG_RUN = 4;
@@ -41,21 +41,31 @@ function formatMs(ms: number) {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
+const DEFAULT_ROOM_NAME = "Untitled huddle";
+const MAX_ROOM_NAME_LENGTH = 40;
+
 function setRoomInUrl(roomId: string) {
   const url = new URL(window.location.href);
   url.searchParams.set("room", roomId);
   window.history.replaceState(null, "", url);
 }
 
-function getOrCreateRoomId() {
-  const existing = new URLSearchParams(window.location.search)
-    .get("room")
-    ?.trim();
-  if (existing) return existing;
+function clearRoomFromUrl() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("room");
+  window.history.replaceState(null, "", url);
+}
 
-  const roomId = crypto.randomUUID();
-  setRoomInUrl(roomId);
-  return roomId;
+/** Room id from ?room=, or null when creating a new huddle. */
+function getRoomFromUrl(): string | null {
+  return (
+    new URLSearchParams(window.location.search).get("room")?.trim() || null
+  );
+}
+
+/** Trim, cap at 40, empty → "Untitled huddle". */
+function normalizeRoomName(raw: string): string {
+  return raw.trim().slice(0, MAX_ROOM_NAME_LENGTH) || DEFAULT_ROOM_NAME;
 }
 
 /** Dedupe awareness entries by userId (two tabs → one person). */
@@ -188,21 +198,33 @@ const ChatTranscript = memo(function ChatTranscript({
   );
 });
 
-/** First-load name gate before the room websocket connects. */
+/** Gate before connecting: name only for invites; name + room title when creating. */
 function JoinModal({
   userId,
+  createMode,
+  initialName,
   onJoin,
 }: {
   userId: string;
-  onJoin: (name: string) => void;
+  createMode: boolean;
+  initialName: string | null;
+  onJoin: (name: string, roomTitle?: string) => void;
 }) {
-  const [draft, setDraft] = useState(() => randomFriendlyName());
+  const [draft, setDraft] = useState(
+    () => initialName ?? randomFriendlyName(),
+  );
   const fallbackRef = useRef(draft);
+  const [roomDraft, setRoomDraft] = useState(DEFAULT_ROOM_NAME);
 
-  /** Save a normalized name and enter the room. */
+  /** Save identity (and optional room title) then enter. */
   function submit(e?: FormEvent) {
     e?.preventDefault();
-    onJoin(normalizeName(draft, fallbackRef.current));
+    const nextName = normalizeName(draft, fallbackRef.current);
+    if (createMode) {
+      onJoin(nextName, normalizeRoomName(roomDraft));
+      return;
+    }
+    onJoin(nextName);
   }
 
   return (
@@ -218,7 +240,19 @@ function JoinModal({
           placeholder="Your name"
           aria-label="Display name"
         />
-        <button type="submit">Join</button>
+        {createMode && (
+          <label className="join-field">
+            <span>Room name</span>
+            <input
+              value={roomDraft}
+              maxLength={MAX_ROOM_NAME_LENGTH}
+              onChange={(e) => setRoomDraft(e.target.value)}
+              placeholder={DEFAULT_ROOM_NAME}
+              aria-label="Room name"
+            />
+          </label>
+        )}
+        <button type="submit">{createMode ? "Create" : "Join"}</button>
       </form>
     </div>
   );
@@ -227,6 +261,9 @@ function JoinModal({
 function App() {
   const parentRef = useRef<HTMLDivElement>(null);
   const providerRef = useRef<WebsocketProvider | null>(null);
+  const metaRef = useRef<Y.Map<unknown> | null>(null);
+  // Room title chosen at create time; applied on first sync if meta is empty
+  const pendingRoomNameRef = useRef<string | null>(null);
   // Full streamed text waiting to be painted; flushed at most once per frame
   const outputBufferRef = useRef("");
   // Pending requestAnimationFrame id for a buffered flush
@@ -235,11 +272,12 @@ function App() {
     "checking",
   );
   const [connStatus, setConnStatus] = useState<ConnStatus>("connecting");
-  const [room, setRoom] = useState(getOrCreateRoomId);
+  const [room, setRoom] = useState<string | null>(getRoomFromUrl);
   const [userId] = useState(() => loadIdentity().userId);
   const [name, setName] = useState(() => loadIdentity().name);
   const [people, setPeople] = useState<PresencePerson[]>([]);
   const [copied, setCopied] = useState(false);
+  const [inviteToast, setInviteToast] = useState(false);
   const [runStatus, setRunStatus] = useState<RunStatus>("idle");
   const [runOutput, setRunOutput] = useState("");
   const [busyNotice, setBusyNotice] = useState("");
@@ -250,8 +288,13 @@ function App() {
   const [showApiKeyPanel, setShowApiKeyPanel] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [renameDraft, setRenameDraft] = useState<string | null>(null);
-  const roomName = MOCK_ROOM_NAME;
-  const joined = Boolean(name);
+  // Shared via ydoc.getMap("meta"); null until sync / first set
+  const [roomName, setRoomName] = useState<string | null>(null);
+  const [editingRoomName, setEditingRoomName] = useState(false);
+  const [roomNameDraft, setRoomNameDraft] = useState("");
+  const skipRoomNameBlurRef = useRef(false);
+  const needsGate = !name || room === null;
+  const ready = Boolean(name) && room !== null;
 
   useEffect(() => {
     fetch("https://localhost:1234/health")
@@ -286,7 +329,7 @@ function App() {
   }, [name, userId]);
 
   useEffect(() => {
-    if (!joined || !name) return;
+    if (!ready || !name || !room) return;
     const parent = parentRef.current;
     if (!parent) return;
 
@@ -294,6 +337,8 @@ function App() {
     setRunStatus("idle");
     setRunOutput("");
     setRunStats(null);
+    setRoomName(null);
+    setEditingRoomName(false);
     outputBufferRef.current = "";
 
     /** Cancel a scheduled paint and drop buffered text. */
@@ -325,6 +370,9 @@ function App() {
 
     const ydoc = new Y.Doc();
     const ytext = ydoc.getText("codemirror");
+    // Shared room metadata; persists via existing doc sync
+    const ymeta = ydoc.getMap<unknown>("meta");
+    metaRef.current = ymeta;
     const provider = new WebsocketProvider(
       "wss://localhost:1234",
       room,
@@ -336,6 +384,27 @@ function App() {
       setConnStatus(status);
     };
     provider.on("status", onStatus);
+
+    /** Mirror meta.roomName into React; UI falls back to "Untitled huddle". */
+    const onMeta = () => {
+      const value = ymeta.get("roomName");
+      setRoomName(typeof value === "string" ? value : null);
+    };
+    ymeta.observe(onMeta);
+    onMeta();
+
+    // Only seed after first sync, and only if still empty (create title or default)
+    const onSync = (synced: boolean) => {
+      if (!synced) return;
+      if (!ymeta.get("roomName")) {
+        const seed = pendingRoomNameRef.current ?? DEFAULT_ROOM_NAME;
+        pendingRoomNameRef.current = null;
+        ymeta.set("roomName", seed);
+      } else {
+        pendingRoomNameRef.current = null;
+      }
+    };
+    provider.on("sync", onSync);
 
     // Handle streaming run events from the server
     provider.messageHandlers[MSG_RUN_EVENT] = (_encoder, decoder) => {
@@ -425,18 +494,27 @@ function App() {
     return () => {
       cancelPendingAndClearBuffer();
       provider.off("status", onStatus);
+      provider.off("sync", onSync);
+      ymeta.unobserve(onMeta);
       provider.awareness.off("change", syncHere);
       view.destroy();
       provider.destroy();
       ydoc.destroy();
+      if (metaRef.current === ymeta) metaRef.current = null;
       if (providerRef.current === provider) providerRef.current = null;
     };
-  }, [room, userId, joined]); // name updates go through the awareness effect above
+  }, [room, userId, ready]); // renames use the awareness effect, not a reconnect
 
-  /** Persist name from the join modal and unlock the room. */
-  function handleJoin(nextName: string) {
+  /** Persist display name; when creating, allocate room id and stash title for sync. */
+  function handleJoin(nextName: string, roomTitle?: string) {
     saveName(nextName);
     setName(nextName);
+    if (room === null) {
+      const roomId = crypto.randomUUID();
+      pendingRoomNameRef.current = roomTitle ?? DEFAULT_ROOM_NAME;
+      setRoomInUrl(roomId);
+      setRoom(roomId);
+    }
   }
 
   /** Commit an inline rename from the people panel. */
@@ -449,17 +527,59 @@ function App() {
     setRenameDraft(null);
   }
 
+  /** Start editing the shared room title in the header. */
+  function startRoomNameEdit() {
+    setRoomNameDraft(roomName || DEFAULT_ROOM_NAME);
+    setEditingRoomName(true);
+  }
+
+  /** Write the header draft into meta.roomName. */
+  function commitRoomNameEdit() {
+    if (!editingRoomName) return;
+    const next = normalizeRoomName(roomNameDraft);
+    metaRef.current?.set("roomName", next);
+    setEditingRoomName(false);
+  }
+
+  /** Cancel header edit without writing (Escape); ignore the following blur. */
+  function cancelRoomNameEdit() {
+    skipRoomNameBlurRef.current = true;
+    setEditingRoomName(false);
+  }
+
   async function copyLink() {
     await navigator.clipboard.writeText(window.location.href);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1500);
   }
 
+  /** Share or copy an invite line; toast for 2s. */
+  async function invite() {
+    const label = roomName || DEFAULT_ROOM_NAME;
+    const text = `Join "${label}" on Huddle: ${window.location.href}`;
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({
+          title: "Huddle",
+          text,
+          url: window.location.href,
+        });
+      } else {
+        await navigator.clipboard.writeText(text);
+      }
+      setInviteToast(true);
+      window.setTimeout(() => setInviteToast(false), 2000);
+    } catch {
+      // User canceled share — no toast
+    }
+  }
+
   function newRoom() {
-    const roomId = crypto.randomUUID();
-    setRoomInUrl(roomId);
-    setRoom(roomId); // effect cleanup disconnects the old provider
+    clearRoomFromUrl();
+    pendingRoomNameRef.current = null;
+    setRoom(null); // effect cleanup disconnects; create modal asks for a title
     setPeople([]);
+    setRoomName(null);
   }
 
   function run() {
@@ -486,32 +606,80 @@ function App() {
     setShowApiKeyPanel(false);
   }
 
-  if (!joined) {
+  if (needsGate) {
     return (
       <div className="app">
-        <JoinModal userId={userId} onJoin={handleJoin} />
+        <JoinModal
+          userId={userId}
+          createMode={room === null}
+          initialName={name}
+          onJoin={handleJoin}
+        />
       </div>
     );
   }
+
+  const displayRoomName = roomName || DEFAULT_ROOM_NAME;
 
   return (
     <div className="app">
       <header className="topbar">
         <h1 className="logo">Huddle</h1>
-        <p className="room-name" title={room}>
-          {roomName}
-        </p>
+        {editingRoomName ? (
+          <input
+            className="room-name-input"
+            autoFocus
+            value={roomNameDraft}
+            maxLength={MAX_ROOM_NAME_LENGTH}
+            aria-label="Room name"
+            onChange={(e) => setRoomNameDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commitRoomNameEdit();
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                cancelRoomNameEdit();
+              }
+            }}
+            onBlur={() => {
+              if (skipRoomNameBlurRef.current) {
+                skipRoomNameBlurRef.current = false;
+                return;
+              }
+              commitRoomNameEdit();
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className="room-name"
+            title={room ?? undefined}
+            onClick={startRoomNameEdit}
+          >
+            <span className="room-name-text">{displayRoomName}</span>
+            <span className="room-name-edit" aria-hidden="true">
+              ✎
+            </span>
+          </button>
+        )}
         <div className="topbar-right">
           <span
             className={`conn-dot conn-${connStatus}`}
             title={`${connStatus} · server ${health}${people.length ? ` · ${people.length} here` : ""}`}
           />
+          <button type="button" className="btn-invite" onClick={invite}>
+            Invite
+          </button>
           <AvatarStack
             people={people}
             onClick={() => setPeopleOpen(true)}
           />
         </div>
       </header>
+
+      {inviteToast && <div className="toast">Invite copied</div>}
 
       <ChatTranscript
         runStatus={runStatus}
