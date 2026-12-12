@@ -1,7 +1,7 @@
 // Handles Run requests and streams Gemini output to the room. Called from index.ts message routing.
 
 import { streamText } from "ai";
-import { createGoogleGenerativeAI, google } from "@ai-sdk/google";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { WebSocket } from "ws";
 import { broadcastRunEvent, sendRunEvent } from "../protocol.js";
 import type { Room, RunOptions } from "../types.js";
@@ -31,12 +31,17 @@ export function handleRun(
     sendRunEvent(ws, { type: "busy" });
     return;
   }
-  room.run.running = true;
-  const ac = new AbortController();
-  room.runAbort = ac;
 
   // Caller's key stays in this local only — never stored on the room
   const apiKey = options?.apiKey?.trim() || null;
+  if (!apiKey) {
+    sendRunEvent(ws, { type: "needs_key" });
+    return;
+  }
+
+  room.run.running = true;
+  const ac = new AbortController();
+  room.runAbort = ac;
 
   void (async () => {
     try {
@@ -53,10 +58,7 @@ export function handleRun(
       room.run.text = "";
       broadcastRunEvent(room, { type: "start" });
 
-      // Use the caller's key when present; otherwise the server's env key
-      const model = apiKey
-        ? createGoogleGenerativeAI({ apiKey })("gemini-3.8-flash")
-        : google("gemini-3.8-flash");
+      const model = createGoogleGenerativeAI({ apiKey })("gemini-3.8-flash");
 
       // Room cancel + 2 min ceiling so a hung call can't hold the lock forever
       const abortSignal = AbortSignal.any([

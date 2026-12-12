@@ -29,7 +29,7 @@ const PORT = 1234;
 const server = createHttpsServer();
 
 /** WebSocket server attached to the HTTPS server. */
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, maxPayload: 1_000_000 });
 startHeartbeat(wss);
 
 wss.on("connection", (ws, request) => {
@@ -56,6 +56,10 @@ wss.on("connection", (ws, request) => {
   let room = rooms.get(roomId);
   if (!room) {
     room = createRoom(roomId);
+  } else if (room.sockets.size >= 20) {
+    console.error("room full", roomId);
+    ws.close(1008, "room full");
+    return;
   }
 
   room.sockets.add(ws);

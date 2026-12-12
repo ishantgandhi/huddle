@@ -11,7 +11,8 @@ export type RunEvent =
   | { type: "end" }
   | { type: "error"; message: string }
   | { type: "snapshot"; text: string; running: boolean }
-  | { type: "busy"; };
+  | { type: "busy" }
+  | { type: "needs_key" };
   
 // One shared Y.Doc + connected sockets per room name
 /** Everything the server keeps for one room. Used by rooms.ts, protocol.ts, and all handlers. */

@@ -223,6 +223,11 @@ function App() {
         setBusyNotice("A run is already in progress.");
         return;
       }
+      if (event.type === "needs_key") {
+        setBusyNotice("Add your API key to run.");
+        setShowApiKeyPanel(true);
+        return;
+      }
       if (event.type === "end") {
         flushOutputNow();
         setBusyNotice("");
@@ -352,7 +357,11 @@ function App() {
           onClick={run}
           disabled={runStatus === "running" || connStatus !== "connected"}
         >
-          {runStatus === "running" ? "Running…" : "Run"}
+          {runStatus === "running"
+            ? "Running…"
+            : apiKey
+              ? "Run"
+              : "Add key to run"}
         </button>
       </div>
 
