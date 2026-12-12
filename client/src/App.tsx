@@ -6,6 +6,13 @@ import * as decoding from "lib0/decoding";
 import { EditorState } from "@codemirror/state";
 import { EditorView, basicSetup } from "codemirror";
 import { yCollab } from "y-codemirror.next";
+import {
+  MOCK_MESSAGES,
+  MOCK_PEOPLE,
+  MOCK_ROOM_NAME,
+  type MockPerson,
+  type MockStats,
+} from "./mock";
 import "./App.css";
 
 const MSG_RUN = 4;
@@ -49,14 +56,6 @@ function formatMs(ms: number) {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-/** One-line summary of run timing/tokens; skips missing token fields. */
-function formatRunStats(stats: RunStats) {
-  const parts = [`ttft ${formatMs(stats.ttftMs)}`, `total ${formatMs(stats.totalMs)}`];
-  if (stats.inputTokens != null) parts.push(`${stats.inputTokens} in`);
-  if (stats.outputTokens != null) parts.push(`${stats.outputTokens} out`);
-  return parts.join(" · ");
-}
-
 function setRoomInUrl(roomId: string) {
   const url = new URL(window.location.href);
   url.searchParams.set("room", roomId);
@@ -81,8 +80,55 @@ function pickLocalUser(): LocalUser {
   return { name, color };
 }
 
-/** Output panel that only auto-scrolls when the user is already at the bottom. */
-const RunOutputPanel = memo(function RunOutputPanel({
+function personById(id: string): MockPerson | undefined {
+  return MOCK_PEOPLE.find((p) => p.id === id);
+}
+
+/** Overlapping avatar circles for the top bar (iMessage-style). */
+function AvatarStack({
+  people,
+  onClick,
+}: {
+  people: MockPerson[];
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="avatar-stack"
+      onClick={onClick}
+      aria-label="Show people in room"
+    >
+      {people.map((person) => (
+        <span
+          key={person.id}
+          className="avatar"
+          style={{ background: person.color }}
+          title={person.name}
+        />
+      ))}
+    </button>
+  );
+}
+
+/** Muted chips under an AI reply; skips missing token fields. */
+function StatsChips({ stats }: { stats: RunStats | MockStats }) {
+  return (
+    <div className="stats-row">
+      <span className="stat-chip">first {formatMs(stats.ttftMs)}</span>
+      <span className="stat-chip">total {formatMs(stats.totalMs)}</span>
+      {stats.inputTokens != null && (
+        <span className="stat-chip">{stats.inputTokens} in</span>
+      )}
+      {stats.outputTokens != null && (
+        <span className="stat-chip">{stats.outputTokens} out</span>
+      )}
+    </div>
+  );
+}
+
+/** Chat transcript: mock history plus the live streaming reply. */
+const ChatTranscript = memo(function ChatTranscript({
   runStatus,
   busyNotice,
   runOutput,
@@ -93,33 +139,61 @@ const RunOutputPanel = memo(function RunOutputPanel({
   runOutput: string;
   runStats: RunStats | null;
 }) {
-  const preRef = useRef<HTMLPreElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   // True while the user is scrolled to the bottom; skip auto-scroll if they scrolled up
   const stickToBottomRef = useRef(true);
 
   useEffect(() => {
-    const el = preRef.current;
+    const el = scrollRef.current;
     if (!el || !stickToBottomRef.current) return;
     el.scrollTop = el.scrollHeight;
-  }, [runOutput]);
+  }, [runOutput, runStatus]);
 
   /** Remember whether the user is still at the bottom after they scroll. */
   function onScroll() {
-    const el = preRef.current;
+    const el = scrollRef.current;
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     stickToBottomRef.current = distanceFromBottom < 8;
   }
 
+  const showLiveReply = runStatus === "running" || Boolean(runOutput);
+
   return (
-    <section className="run-output">
-      <p className="run-status">run: {runStatus}</p>
-      {busyNotice && <p className="busy-notice">{busyNotice}</p>}
-      <pre ref={preRef} onScroll={onScroll}>
-        {runOutput || " "}
-      </pre>
-      {runStats && <p className="run-stats">{formatRunStats(runStats)}</p>}
-    </section>
+    <div className="chat-scroll" ref={scrollRef} onScroll={onScroll}>
+      <div className="chat-column">
+        {MOCK_MESSAGES.map((msg) => {
+          if (msg.role === "user") {
+            const person = personById(msg.personId);
+            return (
+              <div key={msg.id} className="msg-user">
+                <div className="msg-user-bubble">{msg.text}</div>
+                <span
+                  className="avatar avatar-sm"
+                  style={{ background: person?.color ?? "#9ca3af" }}
+                  title={person?.name}
+                />
+              </div>
+            );
+          }
+          return (
+            <div key={msg.id} className="msg-assistant">
+              <pre className="msg-assistant-body">{msg.text}</pre>
+              {msg.stats && <StatsChips stats={msg.stats} />}
+            </div>
+          );
+        })}
+
+        {showLiveReply && (
+          <div className="msg-assistant">
+            <pre className="msg-assistant-body">{runOutput}</pre>
+            {runStats && <StatsChips stats={runStats} />}
+          </div>
+        )}
+
+        {busyNotice && <p className="busy-notice">{busyNotice}</p>}
+      </div>
+    </div>
   );
 });
 
@@ -146,6 +220,13 @@ function App() {
   const [apiKey, setApiKey] = useState("");
   const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [showApiKeyPanel, setShowApiKeyPanel] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
+  const roomName = MOCK_ROOM_NAME;
+  // Mock roster for the chat chrome; local user tagged so the panel can show "(you)"
+  const people: MockPerson[] = [
+    { id: "local", name: localUser.name, color: localUser.color },
+    ...MOCK_PEOPLE,
+  ];
 
   useEffect(() => {
     fetch("https://localhost:1234/health")
@@ -158,6 +239,16 @@ function App() {
       })
       .catch(() => setHealth("offline"));
   }, []);
+
+  useEffect(() => {
+    if (!peopleOpen) return;
+    /** Close the people panel on Escape. */
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setPeopleOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [peopleOpen]);
 
   useEffect(() => {
     const parent = parentRef.current;
@@ -349,99 +440,170 @@ function App() {
   }
 
   return (
-    <main>
-      <h1>Huddle</h1>
-      <p className="meta">
-        <span className={`conn-dot conn-${connStatus}`} title={connStatus} />
-        <span>{connStatus}</span>
-        {" · "}
-        {health === "checking" && "checking server…"}
-        {health === "connected" && "server ok"}
-        {health === "offline" && "server offline"}
-        {" · "}
-        room: {room}
-        {" · "}
-        you: {localUser.name}
-      </p>
-
-      <div className="actions">
-        <button type="button" onClick={copyLink}>
-          {copied ? "Copied" : "Copy link"}
-        </button>
-        <button type="button" onClick={newRoom}>
-          New room
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setApiKeyDraft(apiKey);
-            setShowApiKeyPanel((open) => !open);
-          }}
-        >
-          API key
-        </button>
-        <button
-          type="button"
-          onClick={run}
-          disabled={runStatus === "running" || connStatus !== "connected"}
-        >
-          {runStatus === "running"
-            ? "Running…"
-            : apiKey
-              ? "Run"
-              : "Add key to run"}
-        </button>
-      </div>
-
-      {apiKey && (
-        <p className="api-key-status">
-          Using your key (...{apiKey.slice(-4)})
+    <div className="app">
+      <header className="topbar">
+        <h1 className="logo">Huddle</h1>
+        <p className="room-name" title={room}>
+          {roomName}
         </p>
-      )}
-
-      {showApiKeyPanel && (
-        <div className="api-key-panel">
-          <input
-            type="password"
-            value={apiKeyDraft}
-            onChange={(e) => setApiKeyDraft(e.target.value)}
-            placeholder="Paste API key"
-            autoComplete="off"
-          />
-          <button type="button" onClick={saveApiKey}>
-            Save
-          </button>
-          <button type="button" onClick={removeApiKey}>
-            Remove
-          </button>
-          <p className="api-key-note">
-            The key stays in this tab and is only sent to the server for your
-            own runs.
-          </p>
-        </div>
-      )}
-
-      <div className="here">
-        {here.map((user) => (
+        <div className="topbar-right">
           <span
-            key={user.clientId}
-            className="badge"
-            style={{ background: user.color }}
-          >
-            {user.name}
-          </span>
-        ))}
-      </div>
+            className={`conn-dot conn-${connStatus}`}
+            title={`${connStatus} · server ${health}${here.length ? ` · ${here.length} here` : ""}`}
+          />
+          <AvatarStack
+            people={people}
+            onClick={() => setPeopleOpen(true)}
+          />
+        </div>
+      </header>
 
-      <div ref={parentRef} className="editor" />
-
-      <RunOutputPanel
+      <ChatTranscript
         runStatus={runStatus}
         busyNotice={busyNotice}
         runOutput={runOutput}
         runStats={runStats}
       />
-    </main>
+
+      <div className="composer-dock">
+        <div className="composer-inner">
+          <div className="presence-row" aria-hidden="true">
+            {people.map((person) => (
+              <span
+                key={person.id}
+                className="avatar avatar-sm"
+                style={{ background: person.color }}
+                title={person.name}
+              />
+            ))}
+          </div>
+
+          <div className="composer">
+            <div ref={parentRef} className="composer-editor" />
+            <div className="composer-actions">
+              <button
+                type="button"
+                className="btn-api-key"
+                onClick={() => {
+                  setApiKeyDraft(apiKey);
+                  setShowApiKeyPanel((open) => !open);
+                }}
+              >
+                API key
+              </button>
+              <button
+                type="button"
+                className="btn-send"
+                onClick={run}
+                disabled={
+                  runStatus === "running" || connStatus !== "connected"
+                }
+                aria-label={
+                  runStatus === "running"
+                    ? "Running"
+                    : apiKey
+                      ? "Run"
+                      : "Add key to run"
+                }
+                title={
+                  runStatus === "running"
+                    ? "Running…"
+                    : apiKey
+                      ? "Run"
+                      : "Add key to run"
+                }
+              >
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M5 12h12M13 6l6 6-6 6"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          {apiKey && !showApiKeyPanel && (
+            <p className="api-key-status">
+              Using your key (...{apiKey.slice(-4)})
+            </p>
+          )}
+
+          {showApiKeyPanel && (
+            <div className="api-key-panel">
+              <input
+                type="password"
+                value={apiKeyDraft}
+                onChange={(e) => setApiKeyDraft(e.target.value)}
+                placeholder="Paste API key"
+                autoComplete="off"
+              />
+              <button type="button" onClick={saveApiKey}>
+                Save
+              </button>
+              <button type="button" onClick={removeApiKey}>
+                Remove
+              </button>
+              <p className="api-key-note">
+                The key stays in this tab and is only sent to the server for
+                your own runs.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {peopleOpen && (
+        <>
+          <button
+            type="button"
+            className="panel-backdrop"
+            aria-label="Close people panel"
+            onClick={() => setPeopleOpen(false)}
+          />
+          <aside className="people-panel" role="dialog" aria-label="People">
+            <div className="people-panel-header">
+              <h2>People</h2>
+              <button
+                type="button"
+                className="panel-close"
+                aria-label="Close"
+                onClick={() => setPeopleOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            <ul className="people-list">
+              {people.map((person) => (
+                <li key={person.id}>
+                  <span
+                    className="avatar avatar-lg"
+                    style={{ background: person.color }}
+                  />
+                  <span className="name">
+                    {person.name}
+                    {person.id === "local" && (
+                      <span className="you"> (you)</span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="panel-footer">
+              <button type="button" onClick={copyLink}>
+                {copied ? "Copied" : "Copy link"}
+              </button>
+              <button type="button" onClick={newRoom}>
+                New room
+              </button>
+            </div>
+          </aside>
+        </>
+      )}
+    </div>
   );
 }
 
