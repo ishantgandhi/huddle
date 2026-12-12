@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, type FormEvent } from "react";
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import * as encoding from "lib0/encoding";
@@ -6,42 +6,21 @@ import * as decoding from "lib0/decoding";
 import { EditorState } from "@codemirror/state";
 import { EditorView, basicSetup } from "codemirror";
 import { yCollab } from "y-codemirror.next";
+import { Avatar, getAvatarColor } from "./avatar";
 import {
-  MOCK_MESSAGES,
-  MOCK_PEOPLE,
-  MOCK_ROOM_NAME,
-  type MockPerson,
-  type MockStats,
-} from "./mock";
+  loadIdentity,
+  normalizeName,
+  randomFriendlyName,
+  saveName,
+  MAX_NAME_LENGTH,
+} from "./identity";
+import { MOCK_MESSAGES, MOCK_PEOPLE, MOCK_ROOM_NAME, type MockStats } from "./mock";
 import "./App.css";
 
 const MSG_RUN = 4;
 const MSG_RUN_EVENT = 5;
 
-const NAMES = [
-  "Ada",
-  "Byron",
-  "Curie",
-  "Dijkstra",
-  "Euler",
-  "Feynman",
-  "Gauss",
-  "Hopper",
-];
-
-const COLORS = [
-  "#e06c75",
-  "#e5c07b",
-  "#98c379",
-  "#56b6c2",
-  "#61afef",
-  "#c678dd",
-  "#d19a66",
-  "#56b6c2",
-];
-
-type LocalUser = { name: string; color: string };
-type PresenceUser = { clientId: number; name: string; color: string };
+type PresencePerson = { userId: string; name: string };
 type ConnStatus = "connected" | "connecting" | "disconnected";
 type RunStatus = "idle" | "running" | "done";
 type RunStats = {
@@ -49,6 +28,12 @@ type RunStats = {
   totalMs: number;
   inputTokens?: number;
   outputTokens?: number;
+};
+
+type AwarenessUser = {
+  userId?: string;
+  name?: string;
+  color?: string;
 };
 
 /** Turn milliseconds into seconds with one decimal, e.g. 1234 → "1.2s". */
@@ -73,23 +58,27 @@ function getOrCreateRoomId() {
   return roomId;
 }
 
-function pickLocalUser(): LocalUser {
-  const base = NAMES[Math.floor(Math.random() * NAMES.length)]!;
-  const name = `${base}-${Math.floor(Math.random() * 90 + 10)}`;
-  const color = COLORS[Math.floor(Math.random() * COLORS.length)]!;
-  return { name, color };
+/** Dedupe awareness entries by userId (two tabs → one person). */
+function peopleFromAwareness(
+  states: Map<number, Record<string, unknown>>,
+): PresencePerson[] {
+  const byId = new Map<string, PresencePerson>();
+  for (const state of states.values()) {
+    const user = state.user as AwarenessUser | undefined;
+    if (!user?.userId || !user.name) continue;
+    if (!byId.has(user.userId)) {
+      byId.set(user.userId, { userId: user.userId, name: user.name });
+    }
+  }
+  return Array.from(byId.values());
 }
 
-function personById(id: string): MockPerson | undefined {
-  return MOCK_PEOPLE.find((p) => p.id === id);
-}
-
-/** Overlapping avatar circles for the top bar (iMessage-style). */
+/** Overlapping avatars for the top bar (iMessage-style). */
 function AvatarStack({
   people,
   onClick,
 }: {
-  people: MockPerson[];
+  people: PresencePerson[];
   onClick: () => void;
 }) {
   return (
@@ -100,11 +89,12 @@ function AvatarStack({
       aria-label="Show people in room"
     >
       {people.map((person) => (
-        <span
-          key={person.id}
-          className="avatar"
-          style={{ background: person.color }}
+        <Avatar
+          key={person.userId}
+          seed={person.userId}
+          size={28}
           title={person.name}
+          className="avatar-stack-item"
         />
       ))}
     </button>
@@ -164,14 +154,15 @@ const ChatTranscript = memo(function ChatTranscript({
       <div className="chat-column">
         {MOCK_MESSAGES.map((msg) => {
           if (msg.role === "user") {
-            const person = personById(msg.personId);
+            const person = MOCK_PEOPLE.find((p) => p.id === msg.personId);
             return (
               <div key={msg.id} className="msg-user">
                 <div className="msg-user-bubble">{msg.text}</div>
-                <span
-                  className="avatar avatar-sm"
-                  style={{ background: person?.color ?? "#9ca3af" }}
+                <Avatar
+                  seed={msg.personId}
+                  size={22}
                   title={person?.name}
+                  className="msg-avatar"
                 />
               </div>
             );
@@ -197,6 +188,42 @@ const ChatTranscript = memo(function ChatTranscript({
   );
 });
 
+/** First-load name gate before the room websocket connects. */
+function JoinModal({
+  userId,
+  onJoin,
+}: {
+  userId: string;
+  onJoin: (name: string) => void;
+}) {
+  const [draft, setDraft] = useState(() => randomFriendlyName());
+  const fallbackRef = useRef(draft);
+
+  /** Save a normalized name and enter the room. */
+  function submit(e?: FormEvent) {
+    e?.preventDefault();
+    onJoin(normalizeName(draft, fallbackRef.current));
+  }
+
+  return (
+    <div className="join-overlay">
+      <form className="join-modal" onSubmit={submit}>
+        <Avatar seed={userId} size={64} title="Your avatar" />
+        <h2>What should we call you?</h2>
+        <input
+          autoFocus
+          value={draft}
+          maxLength={MAX_NAME_LENGTH}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Your name"
+          aria-label="Display name"
+        />
+        <button type="submit">Join</button>
+      </form>
+    </div>
+  );
+}
+
 function App() {
   const parentRef = useRef<HTMLDivElement>(null);
   const providerRef = useRef<WebsocketProvider | null>(null);
@@ -209,8 +236,9 @@ function App() {
   );
   const [connStatus, setConnStatus] = useState<ConnStatus>("connecting");
   const [room, setRoom] = useState(getOrCreateRoomId);
-  const [localUser] = useState(pickLocalUser);
-  const [here, setHere] = useState<PresenceUser[]>([]);
+  const [userId] = useState(() => loadIdentity().userId);
+  const [name, setName] = useState(() => loadIdentity().name);
+  const [people, setPeople] = useState<PresencePerson[]>([]);
   const [copied, setCopied] = useState(false);
   const [runStatus, setRunStatus] = useState<RunStatus>("idle");
   const [runOutput, setRunOutput] = useState("");
@@ -221,12 +249,9 @@ function App() {
   const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [showApiKeyPanel, setShowApiKeyPanel] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const [renameDraft, setRenameDraft] = useState<string | null>(null);
   const roomName = MOCK_ROOM_NAME;
-  // Mock roster for the chat chrome; local user tagged so the panel can show "(you)"
-  const people: MockPerson[] = [
-    { id: "local", name: localUser.name, color: localUser.color },
-    ...MOCK_PEOPLE,
-  ];
+  const joined = Boolean(name);
 
   useEffect(() => {
     fetch("https://localhost:1234/health")
@@ -242,15 +267,26 @@ function App() {
 
   useEffect(() => {
     if (!peopleOpen) return;
-    /** Close the people panel on Escape. */
+    /** Close the people panel on Escape (unless renaming). */
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setPeopleOpen(false);
+      if (e.key === "Escape" && renameDraft === null) setPeopleOpen(false);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [peopleOpen]);
+  }, [peopleOpen, renameDraft]);
+
+  // Publish name changes to peers without reconnecting
+  useEffect(() => {
+    if (!name || !providerRef.current) return;
+    providerRef.current.awareness.setLocalStateField("user", {
+      userId,
+      name,
+      color: getAvatarColor(userId),
+    });
+  }, [name, userId]);
 
   useEffect(() => {
+    if (!joined || !name) return;
     const parent = parentRef.current;
     if (!parent) return;
 
@@ -365,20 +401,15 @@ function App() {
       }
     };
 
+    // userId + name in awareness; color for remote cursors from the avatar palette
     provider.awareness.setLocalStateField("user", {
-      name: localUser.name,
-      color: localUser.color,
+      userId,
+      name,
+      color: getAvatarColor(userId),
     });
 
     const syncHere = () => {
-      const users: PresenceUser[] = [];
-      for (const [clientId, state] of provider.awareness.getStates()) {
-        const user = state.user as { name?: string; color?: string } | undefined;
-        if (user?.name && user?.color) {
-          users.push({ clientId, name: user.name, color: user.color });
-        }
-      }
-      setHere(users);
+      setPeople(peopleFromAwareness(provider.awareness.getStates()));
     };
 
     provider.awareness.on("change", syncHere);
@@ -400,7 +431,23 @@ function App() {
       ydoc.destroy();
       if (providerRef.current === provider) providerRef.current = null;
     };
-  }, [room, localUser]);
+  }, [room, userId, joined]); // name updates go through the awareness effect above
+
+  /** Persist name from the join modal and unlock the room. */
+  function handleJoin(nextName: string) {
+    saveName(nextName);
+    setName(nextName);
+  }
+
+  /** Commit an inline rename from the people panel. */
+  function commitRename() {
+    if (renameDraft === null || !name) return;
+    const fallback = name;
+    const next = normalizeName(renameDraft, fallback);
+    saveName(next);
+    setName(next);
+    setRenameDraft(null);
+  }
 
   async function copyLink() {
     await navigator.clipboard.writeText(window.location.href);
@@ -412,7 +459,7 @@ function App() {
     const roomId = crypto.randomUUID();
     setRoomInUrl(roomId);
     setRoom(roomId); // effect cleanup disconnects the old provider
-    setHere([]);
+    setPeople([]);
   }
 
   function run() {
@@ -439,6 +486,14 @@ function App() {
     setShowApiKeyPanel(false);
   }
 
+  if (!joined) {
+    return (
+      <div className="app">
+        <JoinModal userId={userId} onJoin={handleJoin} />
+      </div>
+    );
+  }
+
   return (
     <div className="app">
       <header className="topbar">
@@ -449,7 +504,7 @@ function App() {
         <div className="topbar-right">
           <span
             className={`conn-dot conn-${connStatus}`}
-            title={`${connStatus} · server ${health}${here.length ? ` · ${here.length} here` : ""}`}
+            title={`${connStatus} · server ${health}${people.length ? ` · ${people.length} here` : ""}`}
           />
           <AvatarStack
             people={people}
@@ -467,13 +522,14 @@ function App() {
 
       <div className="composer-dock">
         <div className="composer-inner">
-          <div className="presence-row" aria-hidden="true">
+          <div className="presence-row" aria-hidden={people.length === 0}>
             {people.map((person) => (
-              <span
-                key={person.id}
-                className="avatar avatar-sm"
-                style={{ background: person.color }}
+              <Avatar
+                key={person.userId}
+                seed={person.userId}
+                size={22}
                 title={person.name}
+                className="presence-avatar"
               />
             ))}
           </div>
@@ -562,7 +618,10 @@ function App() {
             type="button"
             className="panel-backdrop"
             aria-label="Close people panel"
-            onClick={() => setPeopleOpen(false)}
+            onClick={() => {
+              setRenameDraft(null);
+              setPeopleOpen(false);
+            }}
           />
           <aside className="people-panel" role="dialog" aria-label="People">
             <div className="people-panel-header">
@@ -571,26 +630,62 @@ function App() {
                 type="button"
                 className="panel-close"
                 aria-label="Close"
-                onClick={() => setPeopleOpen(false)}
+                onClick={() => {
+                  setRenameDraft(null);
+                  setPeopleOpen(false);
+                }}
               >
                 ×
               </button>
             </div>
             <ul className="people-list">
-              {people.map((person) => (
-                <li key={person.id}>
-                  <span
-                    className="avatar avatar-lg"
-                    style={{ background: person.color }}
-                  />
-                  <span className="name">
-                    {person.name}
-                    {person.id === "local" && (
-                      <span className="you"> (you)</span>
+              {people.map((person) => {
+                const isYou = person.userId === userId;
+                const editing = isYou && renameDraft !== null;
+                return (
+                  <li key={person.userId}>
+                    <Avatar
+                      seed={person.userId}
+                      size={32}
+                      title={person.name}
+                    />
+                    {editing ? (
+                      <input
+                        className="rename-input"
+                        autoFocus
+                        value={renameDraft}
+                        maxLength={MAX_NAME_LENGTH}
+                        aria-label="Rename yourself"
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            commitRename();
+                          }
+                          if (e.key === "Escape") {
+                            e.preventDefault();
+                            setRenameDraft(null);
+                          }
+                        }}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        className={isYou ? "name name-btn" : "name name-static"}
+                        onClick={
+                          isYou
+                            ? () => setRenameDraft(person.name)
+                            : undefined
+                        }
+                        disabled={!isYou}
+                      >
+                        {person.name}
+                        {isYou && <span className="you"> (you)</span>}
+                      </button>
                     )}
-                  </span>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
             <div className="panel-footer">
               <button type="button" onClick={copyLink}>
