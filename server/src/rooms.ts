@@ -26,7 +26,7 @@ export function createRoom(roomId: string): Room {
     awareness,
     clientIds,
     runAbort: null,
-    run: { running: false, text: "" },
+    run: { running: false, text: "", stats: null },
   };
   rooms.set(roomId, room);
 

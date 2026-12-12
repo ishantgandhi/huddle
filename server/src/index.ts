@@ -94,6 +94,7 @@ wss.on("connection", (ws, request) => {
     type: "snapshot",
     text: room.run.text,
     running: room.run.running,
+    ...(room.run.stats ? { stats: room.run.stats } : {}),
   });
 
   ws.on("error", console.error);

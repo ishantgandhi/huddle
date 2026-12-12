@@ -4,16 +4,24 @@ import type { WebSocket } from "ws";
 import type * as Y from "yjs";
 import type * as awarenessProtocol from "y-protocols/awareness";
 
+/** Timing and token counts for a finished model run. Used by room state and run events. */
+export type RunStats = {
+  ttftMs: number;
+  totalMs: number;
+  inputTokens?: number;
+  outputTokens?: number;
+};
+
 /** Events the server sends about a model run. Used by protocol.ts and handlers/run.ts. */
 export type RunEvent =
   | { type: "start" }
   | { type: "chunk"; text: string }
-  | { type: "end" }
+  | { type: "end"; stats?: RunStats }
   | { type: "error"; message: string }
-  | { type: "snapshot"; text: string; running: boolean }
+  | { type: "snapshot"; text: string; running: boolean; stats?: RunStats }
   | { type: "busy" }
   | { type: "needs_key" };
-  
+
 // One shared Y.Doc + connected sockets per room name
 /** Everything the server keeps for one room. Used by rooms.ts, protocol.ts, and all handlers. */
 export type Room = {
@@ -24,7 +32,7 @@ export type Room = {
   clientIds: Map<WebSocket, Set<number>>;
   // active model stream for this room (abort only when room empties)
   runAbort: AbortController | null;
-  run: { running: boolean; text: string };
+  run: { running: boolean; text: string; stats: RunStats | null };
 };
 
 export type RunOptions = { apiKey?: string };

@@ -130,3 +130,9 @@ p {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+.run-stats {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  color: #666;
+}

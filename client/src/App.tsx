@@ -37,6 +37,25 @@ type LocalUser = { name: string; color: string };
 type PresenceUser = { clientId: number; name: string; color: string };
 type ConnStatus = "connected" | "connecting" | "disconnected";
 type RunStatus = "idle" | "running" | "done";
+type RunStats = {
+  ttftMs: number;
+  totalMs: number;
+  inputTokens?: number;
+  outputTokens?: number;
+};
+
+/** Turn milliseconds into seconds with one decimal, e.g. 1234 → "1.2s". */
+function formatMs(ms: number) {
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+/** One-line summary of run timing/tokens; skips missing token fields. */
+function formatRunStats(stats: RunStats) {
+  const parts = [`ttft ${formatMs(stats.ttftMs)}`, `total ${formatMs(stats.totalMs)}`];
+  if (stats.inputTokens != null) parts.push(`${stats.inputTokens} in`);
+  if (stats.outputTokens != null) parts.push(`${stats.outputTokens} out`);
+  return parts.join(" · ");
+}
 
 function setRoomInUrl(roomId: string) {
   const url = new URL(window.location.href);
@@ -67,10 +86,12 @@ const RunOutputPanel = memo(function RunOutputPanel({
   runStatus,
   busyNotice,
   runOutput,
+  runStats,
 }: {
   runStatus: RunStatus;
   busyNotice: string;
   runOutput: string;
+  runStats: RunStats | null;
 }) {
   const preRef = useRef<HTMLPreElement>(null);
   // True while the user is scrolled to the bottom; skip auto-scroll if they scrolled up
@@ -97,6 +118,7 @@ const RunOutputPanel = memo(function RunOutputPanel({
       <pre ref={preRef} onScroll={onScroll}>
         {runOutput || " "}
       </pre>
+      {runStats && <p className="run-stats">{formatRunStats(runStats)}</p>}
     </section>
   );
 });
@@ -119,6 +141,7 @@ function App() {
   const [runStatus, setRunStatus] = useState<RunStatus>("idle");
   const [runOutput, setRunOutput] = useState("");
   const [busyNotice, setBusyNotice] = useState("");
+  const [runStats, setRunStats] = useState<RunStats | null>(null);
   // API key for this tab only — never written to disk
   const [apiKey, setApiKey] = useState("");
   const [apiKeyDraft, setApiKeyDraft] = useState("");
@@ -143,6 +166,7 @@ function App() {
     setConnStatus("connecting");
     setRunStatus("idle");
     setRunOutput("");
+    setRunStats(null);
     outputBufferRef.current = "";
 
     /** Cancel a scheduled paint and drop buffered text. */
@@ -194,11 +218,13 @@ function App() {
         text?: string;
         message?: string;
         running?: boolean;
+        stats?: RunStats;
       };
 
       if (event.type === "start") {
         cancelPendingAndClearBuffer();
         setBusyNotice("");
+        setRunStats(null);
         setRunStatus("running");
         setRunOutput("");
         return;
@@ -213,6 +239,7 @@ function App() {
         cancelPendingAndClearBuffer();
         outputBufferRef.current = event.text;
         setRunOutput(event.text);
+        setRunStats(event.stats ?? null);
         if (event.running) setRunStatus("running");
         else if (event.text) setRunStatus("done");
         else setRunStatus("idle");
@@ -232,6 +259,7 @@ function App() {
         flushOutputNow();
         setBusyNotice("");
         setRunStatus("done");
+        setRunStats(event.stats ?? null);
         return;
       }
       if (event.type === "error") {
@@ -411,6 +439,7 @@ function App() {
         runStatus={runStatus}
         busyNotice={busyNotice}
         runOutput={runOutput}
+        runStats={runStats}
       />
     </main>
   );
