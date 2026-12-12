@@ -49,6 +49,33 @@ p {
   padding: 0.35rem 0.75rem;
 }
 
+.api-key-status {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  color: #555;
+}
+
+.api-key-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.api-key-panel input {
+  flex: 1;
+  min-width: 12rem;
+  padding: 0.35rem 0.5rem;
+}
+
+.api-key-note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.8rem;
+  color: #777;
+}
+
 .here {
   display: flex;
   flex-wrap: wrap;

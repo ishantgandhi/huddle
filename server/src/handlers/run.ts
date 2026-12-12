@@ -1,10 +1,10 @@
 // Handles Run requests and streams Gemini output to the room. Called from index.ts message routing.
 
 import { streamText } from "ai";
-import { google } from "@ai-sdk/google";
+import { createGoogleGenerativeAI, google } from "@ai-sdk/google";
 import { WebSocket } from "ws";
 import { broadcastRunEvent, sendRunEvent } from "../protocol.js";
-import type { Room } from "../types.js";
+import type { Room, RunOptions } from "../types.js";
 
 /** Cancel the room's in-flight model call. Used when the room empties. */
 export function stopRoomRun(room: Room) {
@@ -21,7 +21,11 @@ export function roomHasListeners(room: Room) {
 }
 
 /** Start a Gemini stream for the room prompt and broadcast events. Used by index.ts. */
-export function handleRun(ws: WebSocket, room: Room) {
+export function handleRun(
+  ws: WebSocket,
+  room: Room,
+  options: RunOptions | null,
+) {
   // Stream Gemini output for the shared editor prompt
   if (room.run.running) {
     sendRunEvent(ws, { type: "busy" });
@@ -30,6 +34,9 @@ export function handleRun(ws: WebSocket, room: Room) {
   room.run.running = true;
   const ac = new AbortController();
   room.runAbort = ac;
+
+  // Caller's key stays in this local only — never stored on the room
+  const apiKey = options?.apiKey?.trim() || null;
 
   void (async () => {
     try {
@@ -46,14 +53,32 @@ export function handleRun(ws: WebSocket, room: Room) {
       room.run.text = "";
       broadcastRunEvent(room, { type: "start" });
 
+      // Use the caller's key when present; otherwise the server's env key
+      const model = apiKey
+        ? createGoogleGenerativeAI({ apiKey })("gemini-3.8-flash")
+        : google("gemini-3.8-flash");
+
+      // Room cancel + 2 min ceiling so a hung call can't hold the lock forever
+      const abortSignal = AbortSignal.any([
+        ac.signal,
+        AbortSignal.timeout(120_000),
+      ]);
+
       const result = streamText({
-        model: google("gemini-3.8-flash"),
+        model,
         prompt,
-        abortSignal: ac.signal,
+        abortSignal,
+        // Some provider errors never throw into the for-await loop
+        onError: ({ error }) => {
+          if (ac.signal.aborted) return;
+          const message =
+            error instanceof Error ? error.message : "run failed";
+          broadcastRunEvent(room, { type: "error", message });
+        },
       });
 
       for await (const text of result.textStream) {
-        if (ac.signal.aborted) break;
+        if (abortSignal.aborted) break;
         // Only cancel when nobody is left to receive the stream
         if (!roomHasListeners(room)) {
           ac.abort();
@@ -64,7 +89,7 @@ export function handleRun(ws: WebSocket, room: Room) {
         broadcastRunEvent(room, { type: "chunk", text });
       }
 
-      if (!ac.signal.aborted && roomHasListeners(room)) {
+      if (!abortSignal.aborted && roomHasListeners(room)) {
         broadcastRunEvent(room, { type: "end" });
       }
     } catch (err) {

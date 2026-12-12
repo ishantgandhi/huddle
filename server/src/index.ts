@@ -16,6 +16,7 @@ import { sendRunEvent } from "./protocol.js";
 import { handleSync } from "./handlers/sync.js";
 import { handleAwareness } from "./handlers/awareness.js";
 import { handleRun, stopRoomRun } from "./handlers/run.js";
+import type { RunOptions } from "./types.js";
 
 /** Absolute path of this file's folder, used to find server/.env. */
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -113,7 +114,16 @@ wss.on("connection", (ws, request) => {
     }
 
     if (messageType === MSG_RUN) {
-      handleRun(ws, room);
+      // Optional payload: { apiKey } after the type byte when the client has a key
+      let options: RunOptions | null = null;
+      if (decoding.hasContent(decoder)) {
+        try {
+          options = JSON.parse(decoding.readVarString(decoder)) as RunOptions;
+        } catch {
+          options = null;
+        }
+      }
+      handleRun(ws, room, options);
     }
   });
 

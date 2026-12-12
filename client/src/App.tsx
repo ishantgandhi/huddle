@@ -119,6 +119,10 @@ function App() {
   const [runStatus, setRunStatus] = useState<RunStatus>("idle");
   const [runOutput, setRunOutput] = useState("");
   const [busyNotice, setBusyNotice] = useState("");
+  // API key for this tab only — never written to disk
+  const [apiKey, setApiKey] = useState("");
+  const [apiKeyDraft, setApiKeyDraft] = useState("");
+  const [showApiKeyPanel, setShowApiKeyPanel] = useState(false);
 
   useEffect(() => {
     fetch("https://localhost:1234/health")
@@ -293,7 +297,22 @@ function App() {
 
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, MSG_RUN);
+    // When a key is set, append { apiKey } after the type byte
+    if (apiKey) {
+      encoding.writeVarString(encoder, JSON.stringify({ apiKey }));
+    }
     ws.send(encoding.toUint8Array(encoder));
+  }
+
+  function saveApiKey() {
+    setApiKey(apiKeyDraft.trim());
+    setShowApiKeyPanel(false);
+  }
+
+  function removeApiKey() {
+    setApiKey("");
+    setApiKeyDraft("");
+    setShowApiKeyPanel(false);
   }
 
   return (
@@ -321,12 +340,49 @@ function App() {
         </button>
         <button
           type="button"
+          onClick={() => {
+            setApiKeyDraft(apiKey);
+            setShowApiKeyPanel((open) => !open);
+          }}
+        >
+          API key
+        </button>
+        <button
+          type="button"
           onClick={run}
           disabled={runStatus === "running" || connStatus !== "connected"}
         >
           {runStatus === "running" ? "Running…" : "Run"}
         </button>
       </div>
+
+      {apiKey && (
+        <p className="api-key-status">
+          Using your key (...{apiKey.slice(-4)})
+        </p>
+      )}
+
+      {showApiKeyPanel && (
+        <div className="api-key-panel">
+          <input
+            type="password"
+            value={apiKeyDraft}
+            onChange={(e) => setApiKeyDraft(e.target.value)}
+            placeholder="Paste API key"
+            autoComplete="off"
+          />
+          <button type="button" onClick={saveApiKey}>
+            Save
+          </button>
+          <button type="button" onClick={removeApiKey}>
+            Remove
+          </button>
+          <p className="api-key-note">
+            The key stays in this tab and is only sent to the server for your
+            own runs.
+          </p>
+        </div>
+      )}
 
       <div className="here">
         {here.map((user) => (

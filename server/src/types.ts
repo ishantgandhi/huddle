@@ -25,3 +25,5 @@ export type Room = {
   runAbort: AbortController | null;
   run: { running: boolean; text: string };
 };
+
+export type RunOptions = { apiKey?: string };
