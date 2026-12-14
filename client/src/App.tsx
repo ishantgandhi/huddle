@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import * as encoding from "lib0/encoding";
@@ -6,257 +6,24 @@ import * as decoding from "lib0/decoding";
 import { EditorState } from "@codemirror/state";
 import { EditorView, basicSetup } from "codemirror";
 import { yCollab } from "y-codemirror.next";
-import { Avatar, getAvatarColor } from "./avatar";
+import { getAvatarColor } from "./avatar";
+import { peopleFromAwareness } from "./awarenessPeople";
+import { ChatTranscript } from "./components/ChatTranscript";
+import { Composer } from "./components/Composer";
+import { JoinModal } from "./components/JoinModal";
+import { PeoplePanel } from "./components/PeoplePanel";
+import { TopBar } from "./components/TopBar";
+import { loadIdentity, normalizeName, saveName } from "./identity";
+import { MSG_RUN, MSG_RUN_EVENT } from "./protocol";
 import {
-  loadIdentity,
-  normalizeName,
-  randomFriendlyName,
-  saveName,
-  MAX_NAME_LENGTH,
-} from "./identity";
-import { MOCK_MESSAGES, MOCK_PEOPLE, type MockStats } from "./mock";
+  clearRoomFromUrl,
+  DEFAULT_ROOM_NAME,
+  getRoomFromUrl,
+  normalizeRoomName,
+  setRoomInUrl,
+} from "./roomUrl";
+import type { ConnStatus, PresencePerson, RunStats, RunStatus } from "./types";
 import "./App.css";
-
-const MSG_RUN = 4;
-const MSG_RUN_EVENT = 5;
-
-type PresencePerson = { userId: string; name: string };
-type ConnStatus = "connected" | "connecting" | "disconnected";
-type RunStatus = "idle" | "running" | "done";
-type RunStats = {
-  ttftMs: number;
-  totalMs: number;
-  inputTokens?: number;
-  outputTokens?: number;
-};
-
-type AwarenessUser = {
-  userId?: string;
-  name?: string;
-  color?: string;
-};
-
-/** Turn milliseconds into seconds with one decimal, e.g. 1234 → "1.2s". */
-function formatMs(ms: number) {
-  return `${(ms / 1000).toFixed(1)}s`;
-}
-
-const DEFAULT_ROOM_NAME = "Untitled huddle";
-const MAX_ROOM_NAME_LENGTH = 40;
-
-function setRoomInUrl(roomId: string) {
-  const url = new URL(window.location.href);
-  url.searchParams.set("room", roomId);
-  window.history.replaceState(null, "", url);
-}
-
-function clearRoomFromUrl() {
-  const url = new URL(window.location.href);
-  url.searchParams.delete("room");
-  window.history.replaceState(null, "", url);
-}
-
-/** Room id from ?room=, or null when creating a new huddle. */
-function getRoomFromUrl(): string | null {
-  return (
-    new URLSearchParams(window.location.search).get("room")?.trim() || null
-  );
-}
-
-/** Trim, cap at 40, empty → "Untitled huddle". */
-function normalizeRoomName(raw: string): string {
-  return raw.trim().slice(0, MAX_ROOM_NAME_LENGTH) || DEFAULT_ROOM_NAME;
-}
-
-/** Dedupe awareness entries by userId (two tabs → one person). */
-function peopleFromAwareness(
-  states: Map<number, Record<string, unknown>>,
-): PresencePerson[] {
-  const byId = new Map<string, PresencePerson>();
-  for (const state of states.values()) {
-    const user = state.user as AwarenessUser | undefined;
-    if (!user?.userId || !user.name) continue;
-    if (!byId.has(user.userId)) {
-      byId.set(user.userId, { userId: user.userId, name: user.name });
-    }
-  }
-  return Array.from(byId.values());
-}
-
-/** Overlapping avatars for the top bar (iMessage-style). */
-function AvatarStack({
-  people,
-  onClick,
-}: {
-  people: PresencePerson[];
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="avatar-stack"
-      onClick={onClick}
-      aria-label="Show people in room"
-    >
-      {people.map((person) => (
-        <Avatar
-          key={person.userId}
-          seed={person.userId}
-          size={28}
-          title={person.name}
-          className="avatar-stack-item"
-        />
-      ))}
-    </button>
-  );
-}
-
-/** Muted chips under an AI reply; skips missing token fields. */
-function StatsChips({ stats }: { stats: RunStats | MockStats }) {
-  return (
-    <div className="stats-row">
-      <span className="stat-chip">first {formatMs(stats.ttftMs)}</span>
-      <span className="stat-chip">total {formatMs(stats.totalMs)}</span>
-      {stats.inputTokens != null && (
-        <span className="stat-chip">{stats.inputTokens} in</span>
-      )}
-      {stats.outputTokens != null && (
-        <span className="stat-chip">{stats.outputTokens} out</span>
-      )}
-    </div>
-  );
-}
-
-/** Chat transcript: mock history plus the live streaming reply. */
-const ChatTranscript = memo(function ChatTranscript({
-  runStatus,
-  busyNotice,
-  runOutput,
-  runStats,
-}: {
-  runStatus: RunStatus;
-  busyNotice: string;
-  runOutput: string;
-  runStats: RunStats | null;
-}) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  // True while the user is scrolled to the bottom; skip auto-scroll if they scrolled up
-  const stickToBottomRef = useRef(true);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el || !stickToBottomRef.current) return;
-    el.scrollTop = el.scrollHeight;
-  }, [runOutput, runStatus]);
-
-  /** Remember whether the user is still at the bottom after they scroll. */
-  function onScroll() {
-    const el = scrollRef.current;
-    if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    stickToBottomRef.current = distanceFromBottom < 8;
-  }
-
-  const showLiveReply = runStatus === "running" || Boolean(runOutput);
-
-  return (
-    <div className="chat-scroll" ref={scrollRef} onScroll={onScroll}>
-      <div className="chat-column">
-        {MOCK_MESSAGES.map((msg) => {
-          if (msg.role === "user") {
-            const person = MOCK_PEOPLE.find((p) => p.id === msg.personId);
-            return (
-              <div key={msg.id} className="msg-user">
-                <div className="msg-user-bubble">{msg.text}</div>
-                <Avatar
-                  seed={msg.personId}
-                  size={22}
-                  title={person?.name}
-                  className="msg-avatar"
-                />
-              </div>
-            );
-          }
-          return (
-            <div key={msg.id} className="msg-assistant">
-              <pre className="msg-assistant-body">{msg.text}</pre>
-              {msg.stats && <StatsChips stats={msg.stats} />}
-            </div>
-          );
-        })}
-
-        {showLiveReply && (
-          <div className="msg-assistant">
-            <pre className="msg-assistant-body">{runOutput}</pre>
-            {runStats && <StatsChips stats={runStats} />}
-          </div>
-        )}
-
-        {busyNotice && <p className="busy-notice">{busyNotice}</p>}
-      </div>
-    </div>
-  );
-});
-
-/** Gate before connecting: name only for invites; name + room title when creating. */
-function JoinModal({
-  userId,
-  createMode,
-  initialName,
-  onJoin,
-}: {
-  userId: string;
-  createMode: boolean;
-  initialName: string | null;
-  onJoin: (name: string, roomTitle?: string) => void;
-}) {
-  const [draft, setDraft] = useState(
-    () => initialName ?? randomFriendlyName(),
-  );
-  const fallbackRef = useRef(draft);
-  const [roomDraft, setRoomDraft] = useState(DEFAULT_ROOM_NAME);
-
-  /** Save identity (and optional room title) then enter. */
-  function submit(e?: FormEvent) {
-    e?.preventDefault();
-    const nextName = normalizeName(draft, fallbackRef.current);
-    if (createMode) {
-      onJoin(nextName, normalizeRoomName(roomDraft));
-      return;
-    }
-    onJoin(nextName);
-  }
-
-  return (
-    <div className="join-overlay">
-      <form className="join-modal" onSubmit={submit}>
-        <Avatar seed={userId} size={64} title="Your avatar" />
-        <h2>What should we call you?</h2>
-        <input
-          autoFocus
-          value={draft}
-          maxLength={MAX_NAME_LENGTH}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="Your name"
-          aria-label="Display name"
-        />
-        {createMode && (
-          <label className="join-field">
-            <span>Room name</span>
-            <input
-              value={roomDraft}
-              maxLength={MAX_ROOM_NAME_LENGTH}
-              onChange={(e) => setRoomDraft(e.target.value)}
-              placeholder={DEFAULT_ROOM_NAME}
-              aria-label="Room name"
-            />
-          </label>
-        )}
-        <button type="submit">{createMode ? "Create" : "Join"}</button>
-      </form>
-    </div>
-  );
-}
 
 function App() {
   const parentRef = useRef<HTMLDivElement>(null);
@@ -268,6 +35,7 @@ function App() {
   const outputBufferRef = useRef("");
   // Pending requestAnimationFrame id for a buffered flush
   const rafRef = useRef<number | null>(null);
+  const skipRoomNameBlurRef = useRef(false);
   const [health, setHealth] = useState<"checking" | "connected" | "offline">(
     "checking",
   );
@@ -292,7 +60,6 @@ function App() {
   const [roomName, setRoomName] = useState<string | null>(null);
   const [editingRoomName, setEditingRoomName] = useState(false);
   const [roomNameDraft, setRoomNameDraft] = useState("");
-  const skipRoomNameBlurRef = useRef(false);
   const needsGate = !name || room === null;
   const ready = Boolean(name) && room !== null;
 
@@ -619,65 +386,25 @@ function App() {
     );
   }
 
-  const displayRoomName = roomName || DEFAULT_ROOM_NAME;
-
   return (
     <div className="app">
-      <header className="topbar">
-        <h1 className="logo">Huddle</h1>
-        {editingRoomName ? (
-          <input
-            className="room-name-input"
-            autoFocus
-            value={roomNameDraft}
-            maxLength={MAX_ROOM_NAME_LENGTH}
-            aria-label="Room name"
-            onChange={(e) => setRoomNameDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                commitRoomNameEdit();
-              }
-              if (e.key === "Escape") {
-                e.preventDefault();
-                cancelRoomNameEdit();
-              }
-            }}
-            onBlur={() => {
-              if (skipRoomNameBlurRef.current) {
-                skipRoomNameBlurRef.current = false;
-                return;
-              }
-              commitRoomNameEdit();
-            }}
-          />
-        ) : (
-          <button
-            type="button"
-            className="room-name"
-            title={room ?? undefined}
-            onClick={startRoomNameEdit}
-          >
-            <span className="room-name-text">{displayRoomName}</span>
-            <span className="room-name-edit" aria-hidden="true">
-              ✎
-            </span>
-          </button>
-        )}
-        <div className="topbar-right">
-          <span
-            className={`conn-dot conn-${connStatus}`}
-            title={`${connStatus} · server ${health}${people.length ? ` · ${people.length} here` : ""}`}
-          />
-          <button type="button" className="btn-invite" onClick={invite}>
-            Invite
-          </button>
-          <AvatarStack
-            people={people}
-            onClick={() => setPeopleOpen(true)}
-          />
-        </div>
-      </header>
+      <TopBar
+        room={room}
+        displayRoomName={roomName || DEFAULT_ROOM_NAME}
+        editingRoomName={editingRoomName}
+        roomNameDraft={roomNameDraft}
+        setRoomNameDraft={setRoomNameDraft}
+        skipRoomNameBlurRef={skipRoomNameBlurRef}
+        onStartEdit={startRoomNameEdit}
+        onCommitEdit={commitRoomNameEdit}
+        onCancelEdit={cancelRoomNameEdit}
+        connStatus={connStatus}
+        health={health}
+        peopleCount={people.length}
+        onInvite={invite}
+        people={people}
+        onOpenPeople={() => setPeopleOpen(true)}
+      />
 
       {inviteToast && <div className="toast">Invite copied</div>}
 
@@ -688,183 +415,36 @@ function App() {
         runStats={runStats}
       />
 
-      <div className="composer-dock">
-        <div className="composer-inner">
-          <div className="presence-row" aria-hidden={people.length === 0}>
-            {people.map((person) => (
-              <Avatar
-                key={person.userId}
-                seed={person.userId}
-                size={22}
-                title={person.name}
-                className="presence-avatar"
-              />
-            ))}
-          </div>
-
-          <div className="composer">
-            <div ref={parentRef} className="composer-editor" />
-            <div className="composer-actions">
-              <button
-                type="button"
-                className="btn-api-key"
-                onClick={() => {
-                  setApiKeyDraft(apiKey);
-                  setShowApiKeyPanel((open) => !open);
-                }}
-              >
-                API key
-              </button>
-              <button
-                type="button"
-                className="btn-send"
-                onClick={run}
-                disabled={
-                  runStatus === "running" || connStatus !== "connected"
-                }
-                aria-label={
-                  runStatus === "running"
-                    ? "Running"
-                    : apiKey
-                      ? "Run"
-                      : "Add key to run"
-                }
-                title={
-                  runStatus === "running"
-                    ? "Running…"
-                    : apiKey
-                      ? "Run"
-                      : "Add key to run"
-                }
-              >
-                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path
-                    d="M5 12h12M13 6l6 6-6 6"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          {apiKey && !showApiKeyPanel && (
-            <p className="api-key-status">
-              Using your key (...{apiKey.slice(-4)})
-            </p>
-          )}
-
-          {showApiKeyPanel && (
-            <div className="api-key-panel">
-              <input
-                type="password"
-                value={apiKeyDraft}
-                onChange={(e) => setApiKeyDraft(e.target.value)}
-                placeholder="Paste API key"
-                autoComplete="off"
-              />
-              <button type="button" onClick={saveApiKey}>
-                Save
-              </button>
-              <button type="button" onClick={removeApiKey}>
-                Remove
-              </button>
-              <p className="api-key-note">
-                The key stays in this tab and is only sent to the server for
-                your own runs.
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
+      <Composer
+        people={people}
+        editorRef={parentRef}
+        apiKey={apiKey}
+        apiKeyDraft={apiKeyDraft}
+        setApiKeyDraft={setApiKeyDraft}
+        showApiKeyPanel={showApiKeyPanel}
+        setShowApiKeyPanel={setShowApiKeyPanel}
+        onSaveApiKey={saveApiKey}
+        onRemoveApiKey={removeApiKey}
+        onRun={run}
+        runStatus={runStatus}
+        connStatus={connStatus}
+      />
 
       {peopleOpen && (
-        <>
-          <button
-            type="button"
-            className="panel-backdrop"
-            aria-label="Close people panel"
-            onClick={() => {
-              setRenameDraft(null);
-              setPeopleOpen(false);
-            }}
-          />
-          <aside className="people-panel" role="dialog" aria-label="People">
-            <div className="people-panel-header">
-              <h2>People</h2>
-              <button
-                type="button"
-                className="panel-close"
-                aria-label="Close"
-                onClick={() => {
-                  setRenameDraft(null);
-                  setPeopleOpen(false);
-                }}
-              >
-                ×
-              </button>
-            </div>
-            <ul className="people-list">
-              {people.map((person) => {
-                const isYou = person.userId === userId;
-                const editing = isYou && renameDraft !== null;
-                return (
-                  <li key={person.userId}>
-                    <Avatar
-                      seed={person.userId}
-                      size={32}
-                      title={person.name}
-                    />
-                    {editing ? (
-                      <input
-                        className="rename-input"
-                        autoFocus
-                        value={renameDraft}
-                        maxLength={MAX_NAME_LENGTH}
-                        aria-label="Rename yourself"
-                        onChange={(e) => setRenameDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            commitRename();
-                          }
-                          if (e.key === "Escape") {
-                            e.preventDefault();
-                            setRenameDraft(null);
-                          }
-                        }}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        className={isYou ? "name name-btn" : "name name-static"}
-                        onClick={
-                          isYou
-                            ? () => setRenameDraft(person.name)
-                            : undefined
-                        }
-                        disabled={!isYou}
-                      >
-                        {person.name}
-                        {isYou && <span className="you"> (you)</span>}
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="panel-footer">
-              <button type="button" onClick={copyLink}>
-                {copied ? "Copied" : "Copy link"}
-              </button>
-              <button type="button" onClick={newRoom}>
-                New room
-              </button>
-            </div>
-          </aside>
-        </>
+        <PeoplePanel
+          people={people}
+          userId={userId}
+          renameDraft={renameDraft}
+          setRenameDraft={setRenameDraft}
+          onCommitRename={commitRename}
+          onClose={() => {
+            setRenameDraft(null);
+            setPeopleOpen(false);
+          }}
+          copied={copied}
+          onCopyLink={copyLink}
+          onNewRoom={newRoom}
+        />
       )}
     </div>
   );

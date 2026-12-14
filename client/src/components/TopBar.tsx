@@ -1,0 +1,94 @@
+import type { MutableRefObject } from "react";
+import type { ConnStatus, PresencePerson } from "../types";
+import { MAX_ROOM_NAME_LENGTH } from "../roomUrl";
+import { AvatarStack } from "./AvatarStack";
+
+/** Logo, editable room title, invite, and avatar stack. */
+export function TopBar({
+  room,
+  displayRoomName,
+  editingRoomName,
+  roomNameDraft,
+  setRoomNameDraft,
+  skipRoomNameBlurRef,
+  onStartEdit,
+  onCommitEdit,
+  onCancelEdit,
+  connStatus,
+  health,
+  peopleCount,
+  onInvite,
+  people,
+  onOpenPeople,
+}: {
+  room: string | null;
+  displayRoomName: string;
+  editingRoomName: boolean;
+  roomNameDraft: string;
+  setRoomNameDraft: (value: string) => void;
+  skipRoomNameBlurRef: MutableRefObject<boolean>;
+  onStartEdit: () => void;
+  onCommitEdit: () => void;
+  onCancelEdit: () => void;
+  connStatus: ConnStatus;
+  health: "checking" | "connected" | "offline";
+  peopleCount: number;
+  onInvite: () => void;
+  people: PresencePerson[];
+  onOpenPeople: () => void;
+}) {
+  return (
+    <header className="topbar">
+      <h1 className="logo">Huddle</h1>
+      {editingRoomName ? (
+        <input
+          className="room-name-input"
+          autoFocus
+          value={roomNameDraft}
+          maxLength={MAX_ROOM_NAME_LENGTH}
+          aria-label="Room name"
+          onChange={(e) => setRoomNameDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              onCommitEdit();
+            }
+            if (e.key === "Escape") {
+              e.preventDefault();
+              onCancelEdit();
+            }
+          }}
+          onBlur={() => {
+            if (skipRoomNameBlurRef.current) {
+              skipRoomNameBlurRef.current = false;
+              return;
+            }
+            onCommitEdit();
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          className="room-name"
+          title={room ?? undefined}
+          onClick={onStartEdit}
+        >
+          <span className="room-name-text">{displayRoomName}</span>
+          <span className="room-name-edit" aria-hidden="true">
+            ✎
+          </span>
+        </button>
+      )}
+      <div className="topbar-right">
+        <span
+          className={`conn-dot conn-${connStatus}`}
+          title={`${connStatus} · server ${health}${peopleCount ? ` · ${peopleCount} here` : ""}`}
+        />
+        <button type="button" className="btn-invite" onClick={onInvite}>
+          Invite
+        </button>
+        <AvatarStack people={people} onClick={onOpenPeople} />
+      </div>
+    </header>
+  );
+}
