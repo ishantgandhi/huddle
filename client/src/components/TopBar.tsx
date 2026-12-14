@@ -1,4 +1,5 @@
 import type { MutableRefObject } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { ConnStatus, PresencePerson } from "../types";
 import { MAX_ROOM_NAME_LENGTH } from "../roomUrl";
 import { AvatarStack } from "./AvatarStack";
@@ -39,8 +40,15 @@ export function TopBar({
   people: PresencePerson[];
   onOpenPeople: () => void;
 }) {
+  const reduce = useReducedMotion();
+
   return (
-    <header className="topbar">
+    <motion.header
+      className="topbar"
+      initial={reduce ? false : { opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+    >
       <h1 className="logo">Huddle</h1>
       {editingRoomName ? (
         <input
@@ -87,15 +95,31 @@ export function TopBar({
           title={`${connStatus} · server ${health}${peopleCount ? ` · ${peopleCount} here` : ""}`}
         />
         <div className="invite-wrap">
-          <button type="button" className="btn-invite" onClick={onInvite}>
+          <motion.button
+            type="button"
+            className="btn-invite"
+            onClick={onInvite}
+            whileHover={reduce ? undefined : { scale: 1.03 }}
+            whileTap={reduce ? undefined : { scale: 0.97 }}
+          >
             Invite
-          </button>
-          {inviteToast && (
-            <div className="toast toast-invite">Invite copied</div>
-          )}
+          </motion.button>
+          <AnimatePresence>
+            {inviteToast && (
+              <motion.div
+                className="toast toast-invite"
+                initial={reduce ? false : { opacity: 0, y: 6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={reduce ? undefined : { opacity: 0, y: 4, scale: 0.96 }}
+                transition={{ type: "spring", stiffness: 420, damping: 28 }}
+              >
+                Invite copied
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
         <AvatarStack people={people} onClick={onOpenPeople} />
       </div>
-    </header>
+    </motion.header>
   );
 }

@@ -13,6 +13,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
     "codemirror": "^6.0.2",
+    "framer-motion": "^15.0.2",
     "lib0": "^0.2.121",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

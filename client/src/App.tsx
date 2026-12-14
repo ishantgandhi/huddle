@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { AnimatePresence } from "framer-motion";
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import * as encoding from "lib0/encoding";
@@ -11,6 +12,7 @@ import { peopleFromAwareness, takenAvatarSlots } from "./awarenessPeople";
 import { parseChatMessage } from "./chatMessages";
 import { ChatTranscript } from "./components/ChatTranscript";
 import { Composer } from "./components/Composer";
+import { HomeScreen } from "./components/HomeScreen";
 import { JoinModal } from "./components/JoinModal";
 import { PeoplePanel } from "./components/PeoplePanel";
 import { TopBar } from "./components/TopBar";
@@ -72,7 +74,11 @@ function App() {
   const [roomName, setRoomName] = useState<string | null>(null);
   const [editingRoomName, setEditingRoomName] = useState(false);
   const [roomNameDraft, setRoomNameDraft] = useState("");
+  // Home → create modal; invite links skip home and go straight to join
+  const [creating, setCreating] = useState(false);
   const needsGate = !name || room === null;
+  const showHome = room === null && !creating;
+  const showJoin = needsGate && !showHome;
   const ready = Boolean(name) && room !== null;
 
   useEffect(() => {
@@ -408,7 +414,8 @@ function App() {
   function newRoom() {
     clearRoomFromUrl();
     pendingRoomNameRef.current = null;
-    setRoom(null); // effect cleanup disconnects; create modal asks for a title
+    setCreating(false);
+    setRoom(null); // effect cleanup disconnects; home screen shows next
     setPeople([]);
     setRoomName(null);
   }
@@ -443,7 +450,15 @@ function App() {
     setShowApiKeyPanel(false);
   }
 
-  if (needsGate) {
+  if (showHome) {
+    return (
+      <div className="app">
+        <HomeScreen onStart={() => setCreating(true)} />
+      </div>
+    );
+  }
+
+  if (showJoin) {
     return (
       <div className="app">
         <JoinModal
@@ -451,6 +466,7 @@ function App() {
           createMode={room === null}
           initialName={name}
           onJoin={handleJoin}
+          onBack={room === null ? () => setCreating(false) : undefined}
         />
       </div>
     );
@@ -509,22 +525,25 @@ function App() {
         promptEmpty={promptEmpty}
       />
 
-      {peopleOpen && (
-        <PeoplePanel
-          people={people}
-          userId={userId}
-          renameDraft={renameDraft}
-          setRenameDraft={setRenameDraft}
-          onCommitRename={commitRename}
-          onClose={() => {
-            setRenameDraft(null);
-            setPeopleOpen(false);
-          }}
-          copied={copied}
-          onCopyLink={copyLink}
-          onNewRoom={newRoom}
-        />
-      )}
+      <AnimatePresence>
+        {peopleOpen && (
+          <PeoplePanel
+            key="people-panel"
+            people={people}
+            userId={userId}
+            renameDraft={renameDraft}
+            setRenameDraft={setRenameDraft}
+            onCommitRename={commitRename}
+            onClose={() => {
+              setRenameDraft(null);
+              setPeopleOpen(false);
+            }}
+            copied={copied}
+            onCopyLink={copyLink}
+            onNewRoom={newRoom}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

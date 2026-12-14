@@ -1,3 +1,4 @@
+import { motion, useReducedMotion } from "framer-motion";
 import { Avatar } from "../avatar";
 import { MAX_NAME_LENGTH } from "../identity";
 import type { PresencePerson } from "../types";
@@ -24,15 +25,33 @@ export function PeoplePanel({
   onCopyLink: () => void;
   onNewRoom: () => void;
 }) {
+  const reduce = useReducedMotion();
+
   return (
-    <>
-      <button
+    <motion.div
+      className="people-layer"
+      initial={false}
+      exit={reduce ? undefined : { opacity: 0 }}
+      transition={{ duration: 0.18 }}
+    >
+      <motion.button
         type="button"
         className="panel-backdrop"
         aria-label="Close people panel"
         onClick={onClose}
+        initial={reduce ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.18 }}
       />
-      <aside className="people-panel" role="dialog" aria-label="People">
+      <motion.aside
+        className="people-panel"
+        role="dialog"
+        aria-label="People"
+        initial={reduce ? false : { x: "100%" }}
+        animate={{ x: 0 }}
+        exit={reduce ? undefined : { x: "100%" }}
+        transition={{ type: "spring", stiffness: 380, damping: 34 }}
+      >
         <div className="people-panel-header">
           <h2>People</h2>
           <button
@@ -45,11 +64,21 @@ export function PeoplePanel({
           </button>
         </div>
         <ul className="people-list">
-          {people.map((person) => {
+          {people.map((person, i) => {
             const isYou = person.userId === userId;
             const editing = isYou && renameDraft !== null;
             return (
-              <li key={person.userId}>
+              <motion.li
+                key={person.userId}
+                initial={reduce ? false : { opacity: 0, x: 12 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{
+                  delay: reduce ? 0 : 0.04 + i * 0.04,
+                  type: "spring",
+                  stiffness: 400,
+                  damping: 28,
+                }}
+              >
                 <Avatar
                   seed={person.userId}
                   slot={person.avatarSlot}
@@ -88,7 +117,7 @@ export function PeoplePanel({
                     {isYou && <span className="you"> (you)</span>}
                   </button>
                 )}
-              </li>
+              </motion.li>
             );
           })}
         </ul>
@@ -100,7 +129,7 @@ export function PeoplePanel({
             New room
           </button>
         </div>
-      </aside>
-    </>
+      </motion.aside>
+    </motion.div>
   );
 }

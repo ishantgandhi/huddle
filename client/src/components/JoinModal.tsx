@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Avatar } from "../avatar";
 import {
   MAX_NAME_LENGTH,
@@ -17,12 +18,16 @@ export function JoinModal({
   createMode,
   initialName,
   onJoin,
+  onBack,
 }: {
   userId: string;
   createMode: boolean;
   initialName: string | null;
   onJoin: (name: string, roomTitle?: string) => void;
+  /** Shown on create flow so users can return to the home screen. */
+  onBack?: () => void;
 }) {
+  const reduce = useReducedMotion();
   const [draft, setDraft] = useState(
     () => initialName ?? randomFriendlyName(),
   );
@@ -42,8 +47,31 @@ export function JoinModal({
 
   return (
     <div className="join-overlay">
-      <form className="join-modal" onSubmit={submit}>
-        <Avatar seed={userId} size={64} title="Your avatar" />
+      <motion.form
+        className="join-modal"
+        onSubmit={submit}
+        initial={reduce ? false : { opacity: 0, y: 16, scale: 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={reduce ? undefined : { opacity: 0, y: 10, scale: 0.98 }}
+        transition={{ type: "spring", stiffness: 380, damping: 28 }}
+      >
+        {onBack && (
+          <button
+            type="button"
+            className="join-back"
+            onClick={onBack}
+            aria-label="Back to home"
+          >
+            ← Back
+          </button>
+        )}
+        <motion.div
+          initial={reduce ? false : { scale: 0.8, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ type: "spring", stiffness: 400, damping: 22, delay: 0.05 }}
+        >
+          <Avatar seed={userId} size={64} title="Your avatar" />
+        </motion.div>
         <h2>What should we call you?</h2>
         <input
           autoFocus
@@ -65,8 +93,14 @@ export function JoinModal({
             />
           </label>
         )}
-        <button type="submit">{createMode ? "Create" : "Join"}</button>
-      </form>
+        <motion.button
+          type="submit"
+          whileHover={reduce ? undefined : { scale: 1.02 }}
+          whileTap={reduce ? undefined : { scale: 0.98 }}
+        >
+          {createMode ? "Create" : "Join"}
+        </motion.button>
+      </motion.form>
     </div>
   );
 }

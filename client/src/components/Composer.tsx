@@ -1,4 +1,5 @@
 import type { RefObject } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Avatar } from "../avatar";
 import type { ConnStatus, PresencePerson, RunStatus } from "../types";
 
@@ -32,8 +33,17 @@ export function Composer({
   connStatus: ConnStatus;
   promptEmpty: boolean;
 }) {
+  const reduce = useReducedMotion();
+  const canRun =
+    !promptEmpty && runStatus !== "running" && connStatus === "connected";
+
   return (
-    <div className="composer-dock">
+    <motion.div
+      className="composer-dock"
+      initial={reduce ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
+    >
       <div className="composer-inner">
         <div className="presence-row" aria-hidden={people.length === 0}>
           {people.map((person) => (
@@ -61,15 +71,11 @@ export function Composer({
             >
               API key
             </button>
-            <button
+            <motion.button
               type="button"
               className="btn-send"
               onClick={onRun}
-              disabled={
-                promptEmpty ||
-                runStatus === "running" ||
-                connStatus !== "connected"
-              }
+              disabled={!canRun}
               aria-label={
                 runStatus === "running"
                   ? "Running"
@@ -88,6 +94,10 @@ export function Composer({
                       ? "Run"
                       : "Add key to run"
               }
+              whileHover={
+                reduce || !canRun ? undefined : { scale: 1.06 }
+              }
+              whileTap={reduce || !canRun ? undefined : { scale: 0.94 }}
             >
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
@@ -98,7 +108,7 @@ export function Composer({
                   strokeLinejoin="round"
                 />
               </svg>
-            </button>
+            </motion.button>
           </div>
         </div>
 
@@ -108,28 +118,36 @@ export function Composer({
           </p>
         )}
 
-        {showApiKeyPanel && (
-          <div className="api-key-panel">
-            <input
-              type="password"
-              value={apiKeyDraft}
-              onChange={(e) => setApiKeyDraft(e.target.value)}
-              placeholder="Paste API key"
-              autoComplete="off"
-            />
-            <button type="button" onClick={onSaveApiKey}>
-              Save
-            </button>
-            <button type="button" onClick={onRemoveApiKey}>
-              Remove
-            </button>
-            <p className="api-key-note">
-              The key stays in this tab and is only sent to the server for your
-              own runs.
-            </p>
-          </div>
-        )}
+        <AnimatePresence>
+          {showApiKeyPanel && (
+            <motion.div
+              className="api-key-panel"
+              initial={reduce ? false : { opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={reduce ? undefined : { opacity: 0, height: 0 }}
+              transition={{ duration: 0.22 }}
+            >
+              <input
+                type="password"
+                value={apiKeyDraft}
+                onChange={(e) => setApiKeyDraft(e.target.value)}
+                placeholder="Paste API key"
+                autoComplete="off"
+              />
+              <button type="button" onClick={onSaveApiKey}>
+                Save
+              </button>
+              <button type="button" onClick={onRemoveApiKey}>
+                Remove
+              </button>
+              <p className="api-key-note">
+                The key stays in this tab and is only sent to the server for your
+                own runs.
+              </p>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
-    </div>
+    </motion.div>
   );
 }

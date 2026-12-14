@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Avatar } from "../avatar";
 import type { ChatMessage, RunStats, RunStatus } from "../types";
 import { StatsChips } from "./StatsChips";
@@ -22,6 +23,7 @@ export const ChatTranscript = memo(function ChatTranscript({
   /** Live seats for people still in the room (history falls back to seed). */
   avatarSlots: Map<string, number>;
 }) {
+  const reduce = useReducedMotion();
   const scrollRef = useRef<HTMLDivElement>(null);
   // True while the user is scrolled to the bottom; skip auto-scroll if they scrolled up
   const stickToBottomRef = useRef(true);
@@ -49,40 +51,72 @@ export const ChatTranscript = memo(function ChatTranscript({
     !savedLiveReply &&
     (runStatus === "running" || Boolean(runOutput));
 
+  const enter = reduce
+    ? undefined
+    : { opacity: 0, y: 10, scale: 0.98 };
+  const settled = { opacity: 1, y: 0, scale: 1 };
+
   return (
     <div className="chat-scroll" ref={scrollRef} onScroll={onScroll}>
       <div className="chat-column">
-        {messages.map((msg) => {
-          if (msg.role === "user") {
+        <AnimatePresence initial={false}>
+          {messages.map((msg) => {
+            if (msg.role === "user") {
+              return (
+                <motion.div
+                  key={msg.id}
+                  className="msg-user"
+                  initial={enter}
+                  animate={settled}
+                  transition={{ type: "spring", stiffness: 420, damping: 28 }}
+                >
+                  <div className="msg-user-bubble">{msg.text}</div>
+                  <Avatar
+                    seed={msg.senderId}
+                    slot={avatarSlots.get(msg.senderId)}
+                    size={22}
+                    title={msg.senderName}
+                    className="msg-avatar"
+                  />
+                </motion.div>
+              );
+            }
             return (
-              <div key={msg.id} className="msg-user">
-                <div className="msg-user-bubble">{msg.text}</div>
-                <Avatar
-                  seed={msg.senderId}
-                  slot={avatarSlots.get(msg.senderId)}
-                  size={22}
-                  title={msg.senderName}
-                  className="msg-avatar"
-                />
-              </div>
+              <motion.div
+                key={msg.id}
+                className="msg-assistant"
+                initial={enter}
+                animate={settled}
+                transition={{ type: "spring", stiffness: 420, damping: 28 }}
+              >
+                <pre className="msg-assistant-body">{msg.text}</pre>
+                {msg.stats && <StatsChips stats={msg.stats} />}
+              </motion.div>
             );
-          }
-          return (
-            <div key={msg.id} className="msg-assistant">
-              <pre className="msg-assistant-body">{msg.text}</pre>
-              {msg.stats && <StatsChips stats={msg.stats} />}
-            </div>
-          );
-        })}
+          })}
+        </AnimatePresence>
 
         {showLiveReply && (
-          <div className="msg-assistant">
+          <motion.div
+            className="msg-assistant"
+            initial={enter}
+            animate={settled}
+            transition={{ type: "spring", stiffness: 420, damping: 28 }}
+          >
             <pre className="msg-assistant-body">{runOutput}</pre>
             {runStats && <StatsChips stats={runStats} />}
-          </div>
+          </motion.div>
         )}
 
-        {busyNotice && <p className="busy-notice">{busyNotice}</p>}
+        {busyNotice && (
+          <motion.p
+            className="busy-notice"
+            initial={reduce ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+          >
+            {busyNotice}
+          </motion.p>
+        )}
       </div>
     </div>
   );
