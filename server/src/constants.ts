@@ -9,3 +9,6 @@ export const MSG_AWARENESS = 1;
 export const MSG_RUN = 4;
 /** Server sends run start/chunk/end/error/snapshot events. Used in protocol.ts. */
 export const MSG_RUN_EVENT = 5;
+
+/** Max chat turns sent to the model (then trimmed/merged). Used by history.ts. */
+export const MAX_HISTORY_MESSAGES = 20;

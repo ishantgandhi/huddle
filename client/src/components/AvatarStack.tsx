@@ -20,6 +20,7 @@ export function AvatarStack({
         <Avatar
           key={person.userId}
           seed={person.userId}
+          slot={person.avatarSlot}
           size={28}
           title={person.name}
           className="avatar-stack-item"

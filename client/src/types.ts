@@ -1,6 +1,11 @@
 /** Shared client types for presence, connection, and run UI. */
 
-export type PresencePerson = { userId: string; name: string };
+export type PresencePerson = {
+  userId: string;
+  name: string;
+  /** Unique 0–19 seat in the room (color + shape). */
+  avatarSlot?: number;
+};
 export type ConnStatus = "connected" | "connecting" | "disconnected";
 export type RunStatus = "idle" | "running" | "done";
 export type RunStats = {
@@ -14,6 +19,7 @@ export type AwarenessUser = {
   userId?: string;
   name?: string;
   color?: string;
+  avatarSlot?: number;
 };
 
 /** One turn from ydoc.getArray("messages"). */

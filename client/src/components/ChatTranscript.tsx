@@ -11,6 +11,7 @@ export const ChatTranscript = memo(function ChatTranscript({
   runOutput,
   runStats,
   activeRunId,
+  avatarSlots,
 }: {
   messages: ChatMessage[];
   runStatus: RunStatus;
@@ -18,6 +19,8 @@ export const ChatTranscript = memo(function ChatTranscript({
   runOutput: string;
   runStats: RunStats | null;
   activeRunId: string | null;
+  /** Live seats for people still in the room (history falls back to seed). */
+  avatarSlots: Map<string, number>;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   // True while the user is scrolled to the bottom; skip auto-scroll if they scrolled up
@@ -56,6 +59,7 @@ export const ChatTranscript = memo(function ChatTranscript({
                 <div className="msg-user-bubble">{msg.text}</div>
                 <Avatar
                   seed={msg.senderId}
+                  slot={avatarSlots.get(msg.senderId)}
                   size={22}
                   title={msg.senderName}
                   className="msg-avatar"

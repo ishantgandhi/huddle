@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { streamText } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { WebSocket } from "ws";
+import { buildModelMessages, MODEL_SYSTEM } from "../history.js";
 import { broadcastRunEvent, sendRunEvent } from "../protocol.js";
 import type { ChatMessage, Room, RunOptions, RunStats } from "../types.js";
 
@@ -105,6 +106,9 @@ export function handleRun(
         return;
       }
 
+      // History already includes the message we just pushed — no await yet
+      const modelMessages = buildModelMessages(ymessages.toArray());
+
       room.run.text = "";
       room.run.stats = null;
       broadcastRunEvent(room, { type: "start", runId });
@@ -119,7 +123,8 @@ export function handleRun(
 
       const result = streamText({
         model,
-        prompt,
+        system: MODEL_SYSTEM,
+        messages: modelMessages,
         abortSignal,
         // Some provider errors never throw into the for-await loop
         onError: ({ error }) => {

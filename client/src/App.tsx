@@ -6,8 +6,8 @@ import * as decoding from "lib0/decoding";
 import { EditorState } from "@codemirror/state";
 import { EditorView, basicSetup } from "codemirror";
 import { yCollab } from "y-codemirror.next";
-import { getAvatarColor } from "./avatar";
-import { peopleFromAwareness } from "./awarenessPeople";
+import { getAvatarColor, pickFreeAvatarSlot } from "./avatar";
+import { peopleFromAwareness, takenAvatarSlots } from "./awarenessPeople";
 import { parseChatMessage } from "./chatMessages";
 import { ChatTranscript } from "./components/ChatTranscript";
 import { Composer } from "./components/Composer";
@@ -43,6 +43,8 @@ function App() {
   // Pending requestAnimationFrame id for a buffered flush
   const rafRef = useRef<number | null>(null);
   const skipRoomNameBlurRef = useRef(false);
+  // Stable unique seat in the current room (color + shape); reset on new room
+  const avatarSlotRef = useRef<number | null>(null);
   const [health, setHealth] = useState<"checking" | "connected" | "offline">(
     "checking",
   );
@@ -95,13 +97,21 @@ function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [peopleOpen, renameDraft]);
 
-  // Publish name changes to peers without reconnecting
+  // Publish name / avatar seat to peers without reconnecting
   useEffect(() => {
     if (!name || !providerRef.current) return;
-    providerRef.current.awareness.setLocalStateField("user", {
+    const awareness = providerRef.current.awareness;
+    const taken = takenAvatarSlots(awareness.getStates(), userId);
+    let slot = avatarSlotRef.current;
+    if (slot == null || taken.has(slot)) {
+      slot = pickFreeAvatarSlot(userId, taken);
+      avatarSlotRef.current = slot;
+    }
+    awareness.setLocalStateField("user", {
       userId,
       name,
-      color: getAvatarColor(userId),
+      avatarSlot: slot,
+      color: getAvatarColor(userId, slot),
     });
   }, [name, userId]);
 
@@ -119,6 +129,7 @@ function App() {
     setPromptEmpty(true);
     setRoomName(null);
     setEditingRoomName(false);
+    avatarSlotRef.current = null;
     outputBufferRef.current = "";
 
     /** Cancel a scheduled paint and drop buffered text. */
@@ -274,14 +285,38 @@ function App() {
       }
     };
 
-    // userId + name in awareness; color for remote cursors from the avatar palette
-    provider.awareness.setLocalStateField("user", {
-      userId,
-      name,
-      color: getAvatarColor(userId),
-    });
+    /** Claim a free avatar seat; republish only when something actually changes. */
+    function publishLocalUser() {
+      const taken = takenAvatarSlots(provider.awareness.getStates(), userId);
+      let slot = avatarSlotRef.current;
+      if (slot == null || taken.has(slot)) {
+        slot = pickFreeAvatarSlot(userId, taken);
+        avatarSlotRef.current = slot;
+      }
+      const color = getAvatarColor(userId, slot);
+      const current = provider.awareness.getLocalState()?.user as
+        | { userId?: string; name?: string; avatarSlot?: number; color?: string }
+        | undefined;
+      if (
+        current?.userId === userId &&
+        current.name === name &&
+        current.avatarSlot === slot &&
+        current.color === color
+      ) {
+        return;
+      }
+      provider.awareness.setLocalStateField("user", {
+        userId,
+        name,
+        avatarSlot: slot,
+        color,
+      });
+    }
+
+    publishLocalUser();
 
     const syncHere = () => {
+      publishLocalUser();
       setPeople(peopleFromAwareness(provider.awareness.getStates()));
     };
 
@@ -460,6 +495,13 @@ function App() {
         runOutput={runOutput}
         runStats={runStats}
         activeRunId={activeRunId}
+        avatarSlots={
+          new Map(
+            people
+              .filter((p) => p.avatarSlot != null)
+              .map((p) => [p.userId, p.avatarSlot!]),
+          )
+        }
       />
 
       <Composer

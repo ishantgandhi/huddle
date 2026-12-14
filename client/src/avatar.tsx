@@ -1,6 +1,9 @@
 import { memo, type CSSProperties } from "react";
 
-/** Bright flat palette for blob avatars and cursor colors. */
+/** Matches the server room socket cap — one unique color+shape pair per seat. */
+export const AVATAR_SLOT_COUNT = 20;
+
+/** Twenty distinct fills; index i pairs with SHAPES[i]. */
 export const AVATAR_COLORS = [
   "#F5C542", // gold
   "#FF8A3D", // orange
@@ -12,9 +15,19 @@ export const AVATAR_COLORS = [
   "#EF4444", // red
   "#06B6D4", // cyan
   "#EAB308", // yellow
+  "#F97316", // deep orange
+  "#EC4899", // rose
+  "#8B5CF6", // violet
+  "#0EA5E9", // sky
+  "#10B981", // emerald
+  "#F43F5E", // crimson
+  "#84CC16", // lime
+  "#D946EF", // fuchsia
+  "#64748B", // slate
+  "#0D9488", // dark teal
 ] as const;
 
-/** FNV-1a style hash so the same seed always yields the same avatar. */
+/** FNV-1a style hash so the same seed always yields the same fallback slot. */
 export function hashSeed(seed: string): number {
   let h = 2166136261;
   for (let i = 0; i < seed.length; i++) {
@@ -24,10 +37,27 @@ export function hashSeed(seed: string): number {
   return h >>> 0;
 }
 
-/** Solid fill color derived from a seed (same as the Avatar body). */
-export function getAvatarColor(seed: string): string {
-  const h = hashSeed(seed);
-  return AVATAR_COLORS[h % AVATAR_COLORS.length]!;
+/** Preferred slot from seed, then next free so room peers never share color/shape. */
+export function pickFreeAvatarSlot(
+  seed: string,
+  taken: Iterable<number>,
+): number {
+  const takenSet = taken instanceof Set ? taken : new Set(taken);
+  const start = hashSeed(seed) % AVATAR_SLOT_COUNT;
+  for (let i = 0; i < AVATAR_SLOT_COUNT; i++) {
+    const slot = (start + i) % AVATAR_SLOT_COUNT;
+    if (!takenSet.has(slot)) return slot;
+  }
+  return start;
+}
+
+/** Solid fill for cursors / awareness; pass slot when known. */
+export function getAvatarColor(seed: string, slot?: number): string {
+  const i =
+    slot !== undefined
+      ? ((slot % AVATAR_SLOT_COUNT) + AVATAR_SLOT_COUNT) % AVATAR_SLOT_COUNT
+      : hashSeed(seed) % AVATAR_SLOT_COUNT;
+  return AVATAR_COLORS[i]!;
 }
 
 type ShapeId =
@@ -38,11 +68,24 @@ type ShapeId =
   | "square"
   | "arch"
   | "bean"
-  | "diamond";
+  | "diamond"
+  | "triangle"
+  | "hex"
+  | "droplet"
+  | "shield"
+  | "heart"
+  | "oval"
+  | "crescent"
+  | "star"
+  | "penta"
+  | "pill"
+  | "clover"
+  | "wave";
 
 type EyeStyle = "round" | "tall" | "sleepy" | "angry";
 type PupilDir = "left" | "right" | "up" | "down";
 
+/** Twenty silhouettes — one per slot, paired with AVATAR_COLORS. */
 const SHAPES: ShapeId[] = [
   "blob",
   "burst",
@@ -52,6 +95,18 @@ const SHAPES: ShapeId[] = [
   "arch",
   "bean",
   "diamond",
+  "triangle",
+  "hex",
+  "droplet",
+  "shield",
+  "heart",
+  "oval",
+  "crescent",
+  "star",
+  "penta",
+  "pill",
+  "clover",
+  "wave",
 ];
 
 const EYES: EyeStyle[] = ["round", "tall", "sleepy", "angry"];
@@ -116,6 +171,81 @@ function ShapePath({ shape, fill }: { shape: ShapeId; fill: string }) {
         <path
           fill={fill}
           d="M32 6c4 8 14 14 22 18-6 6-10 16-10 26-8-2-16-2-24 0 0-10-4-20-10-26 8-4 18-10 22-18z"
+        />
+      );
+    case "triangle":
+      return (
+        <path fill={fill} d="M32 8l22 44H10L32 8z" />
+      );
+    case "hex":
+      return (
+        <path
+          fill={fill}
+          d="M32 6l18 10v20L32 56 14 36V16L32 6z"
+        />
+      );
+    case "droplet":
+      return (
+        <path
+          fill={fill}
+          d="M32 6c12 16 20 26 20 34a20 20 0 1 1-40 0c0-8 8-18 20-34z"
+        />
+      );
+    case "shield":
+      return (
+        <path
+          fill={fill}
+          d="M32 6l20 8v18c0 14-8 24-20 28C20 56 12 46 12 32V14l20-8z"
+        />
+      );
+    case "heart":
+      return (
+        <path
+          fill={fill}
+          d="M32 52S8 36 8 22c0-8 6-14 14-14 6 0 10 4 10 4s4-4 10-4c8 0 14 6 14 14 0 14-24 30-24 30z"
+        />
+      );
+    case "oval":
+      return <ellipse fill={fill} cx="32" cy="32" rx="18" ry="24" />;
+    case "crescent":
+      return (
+        <path
+          fill={fill}
+          d="M40 8a24 24 0 1 0 0 48 20 20 0 1 1 0-48z"
+        />
+      );
+    case "star":
+      return (
+        <path
+          fill={fill}
+          d="M32 6l5 16h17l-14 10 5 16-13-9-13 9 5-16L10 22h17z"
+        />
+      );
+    case "penta":
+      return (
+        <path
+          fill={fill}
+          d="M32 6l18 13-7 21H21l-7-21L32 6z"
+        />
+      );
+    case "pill":
+      return (
+        <rect fill={fill} x="16" y="8" width="32" height="48" rx="16" ry="16" />
+      );
+    case "clover":
+      return (
+        <g fill={fill}>
+          <circle cx="32" cy="20" r="11" />
+          <circle cx="20" cy="34" r="11" />
+          <circle cx="44" cy="34" r="11" />
+          <circle cx="32" cy="44" r="10" />
+        </g>
+      );
+    case "wave":
+      return (
+        <path
+          fill={fill}
+          d="M8 28c6-14 14-18 24-14s16 2 24-6v36c-8 8-14 4-24 0S14 50 8 40V28z"
         />
       );
   }
@@ -239,20 +369,27 @@ function Eyes({
 type AvatarProps = {
   seed: string;
   size: number;
+  /** Room seat 0–19; when set, color and shape are unique among peers. */
+  slot?: number;
   title?: string;
   className?: string;
 };
 
-/** Deterministic flat blob avatar as inline SVG. Scales cleanly via viewBox. */
+/** Flat blob avatar; slot pairs a unique color with a unique shape. */
 export const Avatar = memo(function Avatar({
   seed,
   size,
+  slot,
   title,
   className,
 }: AvatarProps) {
   const h = hashSeed(seed);
-  const color = AVATAR_COLORS[h % AVATAR_COLORS.length]!;
-  const shape = SHAPES[(h >>> 8) % SHAPES.length]!;
+  const seat =
+    slot !== undefined
+      ? ((slot % AVATAR_SLOT_COUNT) + AVATAR_SLOT_COUNT) % AVATAR_SLOT_COUNT
+      : h % AVATAR_SLOT_COUNT;
+  const color = AVATAR_COLORS[seat]!;
+  const shape = SHAPES[seat]!;
   const eyeStyle = EYES[(h >>> 16) % EYES.length]!;
   const glance = PUPILS[(h >>> 24) % PUPILS.length]!;
   // Per-seed timing so a stack of avatars doesn't bob in unison

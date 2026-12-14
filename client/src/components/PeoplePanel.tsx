@@ -50,7 +50,12 @@ export function PeoplePanel({
             const editing = isYou && renameDraft !== null;
             return (
               <li key={person.userId}>
-                <Avatar seed={person.userId} size={32} title={person.name} />
+                <Avatar
+                  seed={person.userId}
+                  slot={person.avatarSlot}
+                  size={32}
+                  title={person.name}
+                />
                 {editing ? (
                   <input
                     className="rename-input"

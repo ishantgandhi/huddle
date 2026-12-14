@@ -40,6 +40,7 @@ export function Composer({
             <Avatar
               key={person.userId}
               seed={person.userId}
+              slot={person.avatarSlot}
               size={22}
               title={person.name}
               className="presence-avatar"

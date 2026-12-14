@@ -9,8 +9,28 @@ export function peopleFromAwareness(
     const user = state.user as AwarenessUser | undefined;
     if (!user?.userId || !user.name) continue;
     if (!byId.has(user.userId)) {
-      byId.set(user.userId, { userId: user.userId, name: user.name });
+      byId.set(user.userId, {
+        userId: user.userId,
+        name: user.name,
+        ...(typeof user.avatarSlot === "number"
+          ? { avatarSlot: user.avatarSlot }
+          : {}),
+      });
     }
   }
   return Array.from(byId.values());
+}
+
+/** Slots already claimed by everyone except maybe ourselves. */
+export function takenAvatarSlots(
+  states: Map<number, Record<string, unknown>>,
+  exceptUserId?: string,
+): Set<number> {
+  const taken = new Set<number>();
+  for (const state of states.values()) {
+    const user = state.user as AwarenessUser | undefined;
+    if (!user?.userId || user.userId === exceptUserId) continue;
+    if (typeof user.avatarSlot === "number") taken.add(user.avatarSlot);
+  }
+  return taken;
 }
