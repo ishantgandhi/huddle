@@ -16,6 +16,7 @@ export function Composer({
   onRun,
   runStatus,
   connStatus,
+  promptEmpty,
 }: {
   people: PresencePerson[];
   editorRef: RefObject<HTMLDivElement | null>;
@@ -29,6 +30,7 @@ export function Composer({
   onRun: () => void;
   runStatus: RunStatus;
   connStatus: ConnStatus;
+  promptEmpty: boolean;
 }) {
   return (
     <div className="composer-dock">
@@ -62,20 +64,28 @@ export function Composer({
               type="button"
               className="btn-send"
               onClick={onRun}
-              disabled={runStatus === "running" || connStatus !== "connected"}
+              disabled={
+                promptEmpty ||
+                runStatus === "running" ||
+                connStatus !== "connected"
+              }
               aria-label={
                 runStatus === "running"
                   ? "Running"
-                  : apiKey
-                    ? "Run"
-                    : "Add key to run"
+                  : promptEmpty
+                    ? "Enter a prompt"
+                    : apiKey
+                      ? "Run"
+                      : "Add key to run"
               }
               title={
                 runStatus === "running"
                   ? "Running…"
-                  : apiKey
-                    ? "Run"
-                    : "Add key to run"
+                  : promptEmpty
+                    ? "Enter a prompt"
+                    : apiKey
+                      ? "Run"
+                      : "Add key to run"
               }
             >
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">

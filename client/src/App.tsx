@@ -59,6 +59,7 @@ function App() {
   const [runStats, setRunStats] = useState<RunStats | null>(null);
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [promptEmpty, setPromptEmpty] = useState(true);
   // API key for this tab only — never written to disk
   const [apiKey, setApiKey] = useState("");
   const [apiKeyDraft, setApiKeyDraft] = useState("");
@@ -115,6 +116,7 @@ function App() {
     setRunStats(null);
     setActiveRunId(null);
     setMessages([]);
+    setPromptEmpty(true);
     setRoomName(null);
     setEditingRoomName(false);
     outputBufferRef.current = "";
@@ -164,6 +166,14 @@ function App() {
     };
     ymessages.observe(syncMessages);
     syncMessages();
+
+    /** Drive send-button disabled state from the shared editor text. */
+    const syncPromptEmpty = () => {
+      setPromptEmpty(ytext.toString().trim().length === 0);
+    };
+    ytext.observe(syncPromptEmpty);
+    syncPromptEmpty();
+
     const provider = new WebsocketProvider(
       "wss://localhost:1234",
       room,
@@ -291,6 +301,7 @@ function App() {
       provider.off("sync", onSync);
       ymeta.unobserve(onMeta);
       ymessages.unobserve(syncMessages);
+      ytext.unobserve(syncPromptEmpty);
       provider.awareness.off("change", syncHere);
       view.destroy();
       provider.destroy();
@@ -387,11 +398,12 @@ function App() {
     encoding.writeVarString(
       encoder,
       JSON.stringify({
+        apiKey: apiKey || undefined,
         senderId: userId,
         senderName: name,
-        ...(apiKey ? { apiKey } : {}),
       }),
     );
+    // Server clears the shared editor text; do not clear locally
     ws.send(encoding.toUint8Array(encoder));
   }
 
@@ -463,6 +475,7 @@ function App() {
         onRun={run}
         runStatus={runStatus}
         connStatus={connStatus}
+        promptEmpty={promptEmpty}
       />
 
       {peopleOpen && (

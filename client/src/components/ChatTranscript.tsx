@@ -55,7 +55,7 @@ export const ChatTranscript = memo(function ChatTranscript({
               <div key={msg.id} className="msg-user">
                 <div className="msg-user-bubble">{msg.text}</div>
                 <Avatar
-                  seed={msg.senderId || msg.id}
+                  seed={msg.senderId}
                   size={22}
                   title={msg.senderName}
                   className="msg-avatar"

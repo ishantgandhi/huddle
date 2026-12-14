@@ -1,9 +1,8 @@
 import { formatMs } from "../format";
-import type { MockStats } from "../mock";
 import type { RunStats } from "../types";
 
 /** Muted chips under an AI reply; skips missing token fields. */
-export function StatsChips({ stats }: { stats: RunStats | MockStats }) {
+export function StatsChips({ stats }: { stats: RunStats }) {
   return (
     <div className="stats-row">
       <span className="stat-chip">first {formatMs(stats.ttftMs)}</span>
