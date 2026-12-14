@@ -12,7 +12,7 @@ import { MSG_SYNC, MSG_AWARENESS, MSG_RUN } from "./constants.js";
 import { createHttpsServer } from "./http.js";
 import { alive, startHeartbeat } from "./heartbeat.js";
 import { rooms, createRoom } from "./rooms.js";
-import { sendRunEvent } from "./protocol.js";
+import { parseRunOptions, sendRunEvent } from "./protocol.js";
 import { handleSync } from "./handlers/sync.js";
 import { handleAwareness } from "./handlers/awareness.js";
 import { handleRun, stopRoomRun } from "./handlers/run.js";
@@ -119,14 +119,10 @@ wss.on("connection", (ws, request) => {
     }
 
     if (messageType === MSG_RUN) {
-      // Optional payload: { apiKey } after the type byte when the client has a key
+      // Optional payload: { apiKey, senderId, senderName } after the type byte
       let options: RunOptions | null = null;
       if (decoding.hasContent(decoder)) {
-        try {
-          options = JSON.parse(decoding.readVarString(decoder)) as RunOptions;
-        } catch {
-          options = null;
-        }
+        options = parseRunOptions(decoding.readVarString(decoder));
       }
       handleRun(ws, room, options);
     }

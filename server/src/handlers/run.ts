@@ -1,10 +1,11 @@
 // Handles Run requests and streams Gemini output to the room. Called from index.ts message routing.
 
+import { randomUUID } from "node:crypto";
 import { streamText } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { WebSocket } from "ws";
 import { broadcastRunEvent, sendRunEvent } from "../protocol.js";
-import type { Room, RunOptions, RunStats } from "../types.js";
+import type { ChatMessage, Room, RunOptions, RunStats } from "../types.js";
 
 /** Cancel the room's in-flight model call. Used when the room empties. */
 export function stopRoomRun(room: Room) {
@@ -51,12 +52,6 @@ export function handleRun(
   room: Room,
   options: RunOptions | null,
 ) {
-  // Stream Gemini output for the shared editor prompt
-  if (room.run.running) {
-    sendRunEvent(ws, { type: "busy" });
-    return;
-  }
-
   // Caller's key stays in this local only — never stored on the room
   const apiKey = options?.apiKey?.trim() || null;
   if (!apiKey) {
@@ -64,15 +59,44 @@ export function handleRun(
     return;
   }
 
+  if (room.run.running) {
+    sendRunEvent(ws, { type: "busy" });
+    return;
+  }
+
   room.run.running = true;
   const ac = new AbortController();
   room.runAbort = ac;
   const startedAt = Date.now();
+  const runId = randomUUID();
+  const senderId = options?.senderId ?? "";
+  const senderName = options?.senderName ?? "";
 
   void (async () => {
     try {
-      // Must match client: ydoc.getText("codemirror")
-      const prompt = room.ydoc.getText("codemirror").toString().trim();
+      // Must match client: ydoc.getText("codemirror") / getArray("messages")
+      const ytext = room.ydoc.getText("codemirror");
+      const ymessages = room.ydoc.getArray<ChatMessage>("messages");
+
+      // Origin "server" so the update listener does not skip any socket
+      // (it only skips when origin === the sending WebSocket).
+      let prompt = "";
+      room.ydoc.transact(() => {
+        prompt = ytext.toString().trim();
+        if (!prompt) return;
+        ymessages.push([
+          {
+            id: randomUUID(),
+            role: "user",
+            text: prompt,
+            senderId,
+            senderName,
+            ts: Date.now(),
+          },
+        ]);
+        ytext.delete(0, ytext.length);
+      }, "server");
+
       if (!prompt) {
         broadcastRunEvent(room, {
           type: "error",
@@ -83,7 +107,7 @@ export function handleRun(
 
       room.run.text = "";
       room.run.stats = null;
-      broadcastRunEvent(room, { type: "start" });
+      broadcastRunEvent(room, { type: "start", runId });
 
       const model = createGoogleGenerativeAI({ apiKey })("gemini-3.8-flash");
 
@@ -125,6 +149,10 @@ export function handleRun(
         broadcastRunEvent(room, { type: "chunk", text });
       }
 
+      if (abortSignal.aborted || !roomHasListeners(room)) {
+        return;
+      }
+
       const totalMs = Date.now() - startedAt;
       const ttftMs =
         firstChunkAt != null ? firstChunkAt - startedAt : totalMs;
@@ -143,9 +171,23 @@ export function handleRun(
       };
       room.run.stats = stats;
 
-      if (!abortSignal.aborted && roomHasListeners(room)) {
-        broadcastRunEvent(room, { type: "end", stats });
-      }
+      // Persist the AI reply before end so clients can drop the live stream
+      room.ydoc.transact(() => {
+        ymessages.push([
+          {
+            id: randomUUID(),
+            role: "assistant",
+            text: room.run.text,
+            senderId: "",
+            senderName: "",
+            ts: Date.now(),
+            stats,
+            runId,
+          },
+        ]);
+      }, "server");
+
+      broadcastRunEvent(room, { type: "end", stats });
     } catch (err) {
       if (ac.signal.aborted) return;
       const message = err instanceof Error ? err.message : "run failed";

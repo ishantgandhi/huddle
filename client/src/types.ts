@@ -15,3 +15,15 @@ export type AwarenessUser = {
   name?: string;
   color?: string;
 };
+
+/** One turn from ydoc.getArray("messages"). */
+export type ChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  senderId: string;
+  senderName: string;
+  ts: number;
+  stats?: RunStats;
+  runId?: string;
+};

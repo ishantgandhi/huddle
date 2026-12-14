@@ -1,20 +1,23 @@
 import { memo, useEffect, useRef } from "react";
 import { Avatar } from "../avatar";
-import { MOCK_MESSAGES, MOCK_PEOPLE } from "../mock";
-import type { RunStats, RunStatus } from "../types";
+import type { ChatMessage, RunStats, RunStatus } from "../types";
 import { StatsChips } from "./StatsChips";
 
-/** Chat transcript: mock history plus the live streaming reply. */
+/** Shared message history plus the in-flight streaming reply (hidden once saved). */
 export const ChatTranscript = memo(function ChatTranscript({
+  messages,
   runStatus,
   busyNotice,
   runOutput,
   runStats,
+  activeRunId,
 }: {
+  messages: ChatMessage[];
   runStatus: RunStatus;
   busyNotice: string;
   runOutput: string;
   runStats: RunStats | null;
+  activeRunId: string | null;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   // True while the user is scrolled to the bottom; skip auto-scroll if they scrolled up
@@ -24,7 +27,7 @@ export const ChatTranscript = memo(function ChatTranscript({
     const el = scrollRef.current;
     if (!el || !stickToBottomRef.current) return;
     el.scrollTop = el.scrollHeight;
-  }, [runOutput, runStatus]);
+  }, [runOutput, runStatus, messages]);
 
   /** Remember whether the user is still at the bottom after they scroll. */
   function onScroll() {
@@ -34,21 +37,27 @@ export const ChatTranscript = memo(function ChatTranscript({
     stickToBottomRef.current = distanceFromBottom < 8;
   }
 
-  const showLiveReply = runStatus === "running" || Boolean(runOutput);
+  const savedLiveReply =
+    activeRunId != null &&
+    messages.some(
+      (m) => m.role === "assistant" && m.runId === activeRunId,
+    );
+  const showLiveReply =
+    !savedLiveReply &&
+    (runStatus === "running" || Boolean(runOutput));
 
   return (
     <div className="chat-scroll" ref={scrollRef} onScroll={onScroll}>
       <div className="chat-column">
-        {MOCK_MESSAGES.map((msg) => {
+        {messages.map((msg) => {
           if (msg.role === "user") {
-            const person = MOCK_PEOPLE.find((p) => p.id === msg.personId);
             return (
               <div key={msg.id} className="msg-user">
                 <div className="msg-user-bubble">{msg.text}</div>
                 <Avatar
-                  seed={msg.personId}
+                  seed={msg.senderId || msg.id}
                   size={22}
-                  title={person?.name}
+                  title={msg.senderName}
                   className="msg-avatar"
                 />
               </div>

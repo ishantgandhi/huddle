@@ -12,9 +12,21 @@ export type RunStats = {
   outputTokens?: number;
 };
 
+/** One chat turn in ydoc.getArray("messages"). Used by handlers/run.ts. */
+export type ChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  senderId: string;
+  senderName: string;
+  ts: number;
+  stats?: RunStats;
+  runId?: string;
+};
+
 /** Events the server sends about a model run. Used by protocol.ts and handlers/run.ts. */
 export type RunEvent =
-  | { type: "start" }
+  | { type: "start"; runId: string }
   | { type: "chunk"; text: string }
   | { type: "end"; stats?: RunStats }
   | { type: "error"; message: string }
@@ -35,4 +47,8 @@ export type Room = {
   run: { running: boolean; text: string; stats: RunStats | null };
 };
 
-export type RunOptions = { apiKey?: string };
+export type RunOptions = {
+  apiKey?: string;
+  senderId?: string;
+  senderName?: string;
+};

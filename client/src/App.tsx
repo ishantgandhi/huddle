@@ -8,6 +8,7 @@ import { EditorView, basicSetup } from "codemirror";
 import { yCollab } from "y-codemirror.next";
 import { getAvatarColor } from "./avatar";
 import { peopleFromAwareness } from "./awarenessPeople";
+import { parseChatMessage } from "./chatMessages";
 import { ChatTranscript } from "./components/ChatTranscript";
 import { Composer } from "./components/Composer";
 import { JoinModal } from "./components/JoinModal";
@@ -22,7 +23,13 @@ import {
   normalizeRoomName,
   setRoomInUrl,
 } from "./roomUrl";
-import type { ConnStatus, PresencePerson, RunStats, RunStatus } from "./types";
+import type {
+  ChatMessage,
+  ConnStatus,
+  PresencePerson,
+  RunStats,
+  RunStatus,
+} from "./types";
 import "./App.css";
 
 function App() {
@@ -50,6 +57,8 @@ function App() {
   const [runOutput, setRunOutput] = useState("");
   const [busyNotice, setBusyNotice] = useState("");
   const [runStats, setRunStats] = useState<RunStats | null>(null);
+  const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   // API key for this tab only — never written to disk
   const [apiKey, setApiKey] = useState("");
   const [apiKeyDraft, setApiKeyDraft] = useState("");
@@ -104,6 +113,8 @@ function App() {
     setRunStatus("idle");
     setRunOutput("");
     setRunStats(null);
+    setActiveRunId(null);
+    setMessages([]);
     setRoomName(null);
     setEditingRoomName(false);
     outputBufferRef.current = "";
@@ -137,9 +148,22 @@ function App() {
 
     const ydoc = new Y.Doc();
     const ytext = ydoc.getText("codemirror");
+    const ymessages = ydoc.getArray<unknown>("messages");
     // Shared room metadata; persists via existing doc sync
     const ymeta = ydoc.getMap<unknown>("meta");
     metaRef.current = ymeta;
+
+    /** Mirror the shared messages array into React state. */
+    const syncMessages = () => {
+      const next: ChatMessage[] = [];
+      for (const item of ymessages.toArray()) {
+        const msg = parseChatMessage(item);
+        if (msg) next.push(msg);
+      }
+      setMessages(next);
+    };
+    ymessages.observe(syncMessages);
+    syncMessages();
     const provider = new WebsocketProvider(
       "wss://localhost:1234",
       room,
@@ -182,6 +206,7 @@ function App() {
         message?: string;
         running?: boolean;
         stats?: RunStats;
+        runId?: string;
       };
 
       if (event.type === "start") {
@@ -190,6 +215,7 @@ function App() {
         setRunStats(null);
         setRunStatus("running");
         setRunOutput("");
+        setActiveRunId(event.runId ?? null);
         return;
       }
       if (event.type === "chunk" && event.text) {
@@ -229,6 +255,7 @@ function App() {
         flushOutputNow();
         setBusyNotice("");
         setRunStatus("done");
+        setActiveRunId(null);
         const message = event.message ?? "run failed";
         outputBufferRef.current = outputBufferRef.current
           ? `${outputBufferRef.current}\n\nError: ${message}`
@@ -263,6 +290,7 @@ function App() {
       provider.off("status", onStatus);
       provider.off("sync", onSync);
       ymeta.unobserve(onMeta);
+      ymessages.unobserve(syncMessages);
       provider.awareness.off("change", syncHere);
       view.destroy();
       provider.destroy();
@@ -355,10 +383,15 @@ function App() {
 
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, MSG_RUN);
-    // When a key is set, append { apiKey } after the type byte
-    if (apiKey) {
-      encoding.writeVarString(encoder, JSON.stringify({ apiKey }));
-    }
+    // Payload after the type byte: sender identity + optional apiKey
+    encoding.writeVarString(
+      encoder,
+      JSON.stringify({
+        senderId: userId,
+        senderName: name,
+        ...(apiKey ? { apiKey } : {}),
+      }),
+    );
     ws.send(encoding.toUint8Array(encoder));
   }
 
@@ -409,10 +442,12 @@ function App() {
       {inviteToast && <div className="toast">Invite copied</div>}
 
       <ChatTranscript
+        messages={messages}
         runStatus={runStatus}
         busyNotice={busyNotice}
         runOutput={runOutput}
         runStats={runStats}
+        activeRunId={activeRunId}
       />
 
       <Composer
