@@ -208,10 +208,11 @@ function ShapePath({ shape, fill }: { shape: ShapeId; fill: string }) {
     case "oval":
       return <ellipse fill={fill} cx="32" cy="32" rx="18" ry="24" />;
     case "crescent":
+      // Solid moon silhouette (evenodd arcs were vanishing on white)
       return (
         <path
           fill={fill}
-          d="M40 8a24 24 0 1 0 0 48 20 20 0 1 1 0-48z"
+          d="M40 10c-12 4-20 15-20 28s8 24 20 28c-18-2-30-16-30-28S22 12 40 10z"
         />
       );
     case "star":

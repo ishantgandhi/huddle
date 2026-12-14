@@ -18,6 +18,7 @@ export function TopBar({
   health,
   peopleCount,
   onInvite,
+  inviteToast,
   people,
   onOpenPeople,
 }: {
@@ -34,6 +35,7 @@ export function TopBar({
   health: "checking" | "connected" | "offline";
   peopleCount: number;
   onInvite: () => void;
+  inviteToast: boolean;
   people: PresencePerson[];
   onOpenPeople: () => void;
 }) {
@@ -84,9 +86,14 @@ export function TopBar({
           className={`conn-dot conn-${connStatus}`}
           title={`${connStatus} · server ${health}${peopleCount ? ` · ${peopleCount} here` : ""}`}
         />
-        <button type="button" className="btn-invite" onClick={onInvite}>
-          Invite
-        </button>
+        <div className="invite-wrap">
+          <button type="button" className="btn-invite" onClick={onInvite}>
+            Invite
+          </button>
+          {inviteToast && (
+            <div className="toast toast-invite">Invite copied</div>
+          )}
+        </div>
         <AvatarStack people={people} onClick={onOpenPeople} />
       </div>
     </header>

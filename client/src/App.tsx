@@ -396,22 +396,12 @@ function App() {
 
   /** Share or copy an invite line; toast for 2s. */
   async function invite() {
-    const label = roomName || DEFAULT_ROOM_NAME;
-    const text = `Join "${label}" on Huddle: ${window.location.href}`;
     try {
-      if (typeof navigator.share === "function") {
-        await navigator.share({
-          title: "Huddle",
-          text,
-          url: window.location.href,
-        });
-      } else {
-        await navigator.clipboard.writeText(text);
-      }
+      await navigator.clipboard.writeText(window.location.href);
       setInviteToast(true);
       window.setTimeout(() => setInviteToast(false), 2000);
     } catch {
-      // User canceled share — no toast
+      // Clipboard permission denied — no toast
     }
   }
 
@@ -482,11 +472,10 @@ function App() {
         health={health}
         peopleCount={people.length}
         onInvite={invite}
+        inviteToast={inviteToast}
         people={people}
         onOpenPeople={() => setPeopleOpen(true)}
       />
-
-      {inviteToast && <div className="toast">Invite copied</div>}
 
       <ChatTranscript
         messages={messages}

@@ -117,6 +117,12 @@
   gap: 0.5rem;
 }
 
+.invite-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
 .btn-invite {
   border: 1px solid var(--border);
   background: #ffffff;
@@ -139,19 +145,20 @@
   outline-offset: 2px;
 }
 
-.toast {
-  position: fixed;
-  left: 50%;
-  bottom: 1.25rem;
-  transform: translateX(-50%);
+.toast-invite {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
   z-index: 60;
-  padding: 0.55rem 0.9rem;
+  padding: 0.4rem 0.7rem;
   border-radius: 999px;
   background: #111827;
   color: #ffffff;
-  font-size: 0.85rem;
+  font-size: 0.75rem;
+  font-weight: 500;
   box-shadow: var(--shadow);
   pointer-events: none;
+  white-space: nowrap;
 }
 
 .conn-dot {
