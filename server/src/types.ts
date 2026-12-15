@@ -3,7 +3,6 @@
 import type { WebSocket } from "ws";
 import type * as Y from "yjs";
 import type * as awarenessProtocol from "y-protocols/awareness";
-import type { Mode } from "./protocol.js";
 
 /** Timing and token counts for a finished model run. Used by room state and run events. */
 export type RunStats = {
@@ -54,3 +53,6 @@ export type RunOptions = {
   senderId?: string;
   senderName?: string;
 };
+
+export const MODES = ["host-runs", "shared-key", "own-key"] as const;
+export type Mode = (typeof MODES)[number];

@@ -3,15 +3,15 @@
 import { WebSocket } from "ws";
 import * as encoding from "lib0/encoding";
 import { MSG_RUN_EVENT, MSG_ROOM_EVENT } from "./constants.js";
-import type { Room, RunEvent, RunOptions } from "./types.js";
+import type { Room, RunEvent, RunOptions, Mode } from "./types.js";
+import { MODES } from "./types.js";
 
 const MAX_SENDER_ID = 64;
 const MAX_SENDER_NAME = 24;
 const MIN_HOST_TOKEN = 16;
 const MAX_HOST_TOKEN = 200;
 
-export const MODES = ["host-runs", "shared-key", "own-key"] as const;
-export type Mode = (typeof MODES)[number];
+
 
 /** Room lifecycle / settings events pushed to one client. */
 export type RoomEvent = { type: "settings"; mode: Mode; isHost: boolean };
