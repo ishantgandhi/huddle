@@ -45,7 +45,8 @@ export type Room = {
   // active model stream for this room (abort only when room empties)
   runAbort: AbortController | null;
   run: { running: boolean; text: string; stats: RunStats | null };
-  settings: { mode: Mode; isHost: boolean };
+  settings: { mode: Mode; hostTokenHash: string } | null;
+  hosts: Set<WebSocket>;
 };
 
 export type RunOptions = {

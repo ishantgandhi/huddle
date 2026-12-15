@@ -5,7 +5,7 @@ import * as Y from "yjs";
 import * as encoding from "lib0/encoding";
 import * as syncProtocol from "y-protocols/sync";
 import * as awarenessProtocol from "y-protocols/awareness";
-import { saveUpdate } from "./db.js";
+import { getRoomSettings, saveUpdate } from "./db.js";
 import { MSG_SYNC, MSG_AWARENESS } from "./constants.js";
 import type { Room } from "./types.js";
 
@@ -27,8 +27,8 @@ export function createRoom(roomId: string): Room {
     clientIds,
     runAbort: null,
     run: { running: false, text: "", stats: null },
-    // Defaults until hello/claim sets them; own-key matches today's behavior
-    settings: { mode: "own-key", isHost: false },
+    settings: getRoomSettings(roomId),
+    hosts: new Set(),
   };
   rooms.set(roomId, room);
 

@@ -8,13 +8,14 @@ import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import * as syncProtocol from "y-protocols/sync";
 import * as awarenessProtocol from "y-protocols/awareness";
-import { MSG_SYNC, MSG_AWARENESS, MSG_RUN } from "./constants.js";
+import { MSG_SYNC, MSG_AWARENESS, MSG_RUN, MSG_HELLO } from "./constants.js";
 import { createHttpsServer } from "./http.js";
 import { alive, startHeartbeat } from "./heartbeat.js";
 import { rooms, createRoom } from "./rooms.js";
 import { parseRunOptions, sendRunEvent } from "./protocol.js";
 import { handleSync } from "./handlers/sync.js";
 import { handleAwareness } from "./handlers/awareness.js";
+import { handleHello } from "./handlers/hello.js";
 import { handleRun, stopRoomRun } from "./handlers/run.js";
 import type { RunOptions } from "./types.js";
 
@@ -118,6 +119,12 @@ wss.on("connection", (ws, request) => {
       return;
     }
 
+    if (messageType === MSG_HELLO) {
+      const text = decoding.readVarString(decoder);
+      handleHello(ws, room, roomId, text);
+      return;
+    }
+
     if (messageType === MSG_RUN) {
       // Optional payload: { apiKey, senderId, senderName } after the type byte
       let options: RunOptions | null = null;
@@ -133,6 +140,7 @@ wss.on("connection", (ws, request) => {
     const ids = Array.from(room.clientIds.get(ws) ?? []);
     room.clientIds.delete(ws);
     room.sockets.delete(ws);
+    room.hosts.delete(ws);
 
     if (ids.length > 0) {
       awarenessProtocol.removeAwarenessStates(room.awareness, ids, null);
