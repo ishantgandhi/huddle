@@ -3,6 +3,7 @@
 import type { WebSocket } from "ws";
 import type * as Y from "yjs";
 import type * as awarenessProtocol from "y-protocols/awareness";
+import type { Mode } from "./protocol.js";
 
 /** Timing and token counts for a finished model run. Used by room state and run events. */
 export type RunStats = {
@@ -45,6 +46,7 @@ export type Room = {
   // active model stream for this room (abort only when room empties)
   runAbort: AbortController | null;
   run: { running: boolean; text: string; stats: RunStats | null };
+  settings: { mode: Mode; isHost: boolean };
 };
 
 export type RunOptions = {

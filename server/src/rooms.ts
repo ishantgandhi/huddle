@@ -27,6 +27,8 @@ export function createRoom(roomId: string): Room {
     clientIds,
     runAbort: null,
     run: { running: false, text: "", stats: null },
+    // Defaults until hello/claim sets them; own-key matches today's behavior
+    settings: { mode: "own-key", isHost: false },
   };
   rooms.set(roomId, room);
 
