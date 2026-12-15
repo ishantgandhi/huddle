@@ -16,8 +16,17 @@ import { HomeScreen } from "./components/HomeScreen";
 import { JoinModal } from "./components/JoinModal";
 import { PeoplePanel } from "./components/PeoplePanel";
 import { TopBar } from "./components/TopBar";
+import { generateHostToken, loadHostToken, saveHostToken } from "./hostToken";
 import { loadIdentity, normalizeName, saveName } from "./identity";
-import { MSG_RUN, MSG_RUN_EVENT } from "./protocol";
+import {
+  CREATE_ROOM_MODE,
+  MODES,
+  MSG_HELLO,
+  MSG_ROOM_EVENT,
+  MSG_RUN,
+  MSG_RUN_EVENT,
+  type Mode,
+} from "./protocol";
 import {
   clearRoomFromUrl,
   DEFAULT_ROOM_NAME,
@@ -25,6 +34,11 @@ import {
   normalizeRoomName,
   setRoomInUrl,
 } from "./roomUrl";
+import {
+  DEFAULT_ROOM_SETTINGS,
+  RoomSettingsProvider,
+  type RoomSettingsState,
+} from "./roomSettings";
 import type {
   ChatMessage,
   ConnStatus,
@@ -40,6 +54,8 @@ function App() {
   const metaRef = useRef<Y.Map<unknown> | null>(null);
   // Room title chosen at create time; applied on first sync if meta is empty
   const pendingRoomNameRef = useRef<string | null>(null);
+  // Include mode in hello only for the create claim; cleared after first send
+  const claimModeRef = useRef<Mode | null>(null);
   // Full streamed text waiting to be painted; flushed at most once per frame
   const outputBufferRef = useRef("");
   // Pending requestAnimationFrame id for a buffered flush
@@ -76,6 +92,9 @@ function App() {
   const [roomNameDraft, setRoomNameDraft] = useState("");
   // Home → create modal; invite links skip home and go straight to join
   const [creating, setCreating] = useState(false);
+  const [roomSettings, setRoomSettings] = useState<RoomSettingsState>(
+    DEFAULT_ROOM_SETTINGS,
+  );
   const needsGate = !name || room === null;
   const showHome = room === null && !creating;
   const showJoin = needsGate && !showHome;
@@ -135,6 +154,7 @@ function App() {
     setPromptEmpty(true);
     setRoomName(null);
     setEditingRoomName(false);
+    setRoomSettings(DEFAULT_ROOM_SETTINGS);
     avatarSlotRef.current = null;
     outputBufferRef.current = "";
 
@@ -200,6 +220,25 @@ function App() {
 
     const onStatus = ({ status }: { status: ConnStatus }) => {
       setConnStatus(status);
+      if (status !== "connected") return;
+      const ws = provider.ws;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+
+      const hostToken = loadHostToken(room);
+      const payload: { hostToken?: string; mode?: Mode } = {};
+      if (hostToken) payload.hostToken = hostToken;
+      if (claimModeRef.current) {
+        payload.mode = claimModeRef.current;
+        claimModeRef.current = null;
+      }
+
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, MSG_HELLO);
+      encoding.writeVarString(
+        encoder,
+        JSON.stringify(hostToken ? payload : {}),
+      );
+      ws.send(encoding.toUint8Array(encoder));
     };
     provider.on("status", onStatus);
 
@@ -223,6 +262,31 @@ function App() {
       }
     };
     provider.on("sync", onSync);
+
+    // Host/settings reply from the server (never log the token)
+    provider.messageHandlers[MSG_ROOM_EVENT] = (_encoder, decoder) => {
+      try {
+        const raw = decoding.readVarString(decoder);
+        const parsed: unknown = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return;
+        const o = parsed as Record<string, unknown>;
+        if (o.type !== "settings") return;
+        if (typeof o.mode !== "string" || !MODES.includes(o.mode as Mode)) {
+          return;
+        }
+        if (typeof o.isHost !== "boolean") return;
+        const next: RoomSettingsState = {
+          mode: o.mode as Mode,
+          isHost: o.isHost,
+        };
+        if (import.meta.env.DEV) {
+          console.log("[room settings]", next);
+        }
+        setRoomSettings(next);
+      } catch {
+        // Malformed room event — ignore
+      }
+    };
 
     // Handle streaming run events from the server
     provider.messageHandlers[MSG_RUN_EVENT] = (_encoder, decoder) => {
@@ -340,6 +404,7 @@ function App() {
       cancelPendingAndClearBuffer();
       provider.off("status", onStatus);
       provider.off("sync", onSync);
+      delete provider.messageHandlers[MSG_ROOM_EVENT];
       ymeta.unobserve(onMeta);
       ymessages.unobserve(syncMessages);
       ytext.unobserve(syncPromptEmpty);
@@ -358,6 +423,9 @@ function App() {
     setName(nextName);
     if (room === null) {
       const roomId = crypto.randomUUID();
+      const token = generateHostToken();
+      saveHostToken(roomId, token);
+      claimModeRef.current = CREATE_ROOM_MODE;
       pendingRoomNameRef.current = roomTitle ?? DEFAULT_ROOM_NAME;
       setRoomInUrl(roomId);
       setRoom(roomId);
@@ -452,99 +520,105 @@ function App() {
 
   if (showHome) {
     return (
-      <div className="app">
-        <HomeScreen onStart={() => setCreating(true)} />
-      </div>
+      <RoomSettingsProvider value={roomSettings}>
+        <div className="app">
+          <HomeScreen onStart={() => setCreating(true)} />
+        </div>
+      </RoomSettingsProvider>
     );
   }
 
   if (showJoin) {
     return (
-      <div className="app">
-        <JoinModal
-          userId={userId}
-          createMode={room === null}
-          initialName={name}
-          onJoin={handleJoin}
-          onBack={room === null ? () => setCreating(false) : undefined}
-        />
-      </div>
+      <RoomSettingsProvider value={roomSettings}>
+        <div className="app">
+          <JoinModal
+            userId={userId}
+            createMode={room === null}
+            initialName={name}
+            onJoin={handleJoin}
+            onBack={room === null ? () => setCreating(false) : undefined}
+          />
+        </div>
+      </RoomSettingsProvider>
     );
   }
 
   return (
-    <div className="app">
-      <TopBar
-        room={room}
-        displayRoomName={roomName || DEFAULT_ROOM_NAME}
-        editingRoomName={editingRoomName}
-        roomNameDraft={roomNameDraft}
-        setRoomNameDraft={setRoomNameDraft}
-        skipRoomNameBlurRef={skipRoomNameBlurRef}
-        onStartEdit={startRoomNameEdit}
-        onCommitEdit={commitRoomNameEdit}
-        onCancelEdit={cancelRoomNameEdit}
-        connStatus={connStatus}
-        health={health}
-        peopleCount={people.length}
-        onInvite={invite}
-        inviteToast={inviteToast}
-        people={people}
-        onOpenPeople={() => setPeopleOpen(true)}
-      />
+    <RoomSettingsProvider value={roomSettings}>
+      <div className="app">
+        <TopBar
+          room={room}
+          displayRoomName={roomName || DEFAULT_ROOM_NAME}
+          editingRoomName={editingRoomName}
+          roomNameDraft={roomNameDraft}
+          setRoomNameDraft={setRoomNameDraft}
+          skipRoomNameBlurRef={skipRoomNameBlurRef}
+          onStartEdit={startRoomNameEdit}
+          onCommitEdit={commitRoomNameEdit}
+          onCancelEdit={cancelRoomNameEdit}
+          connStatus={connStatus}
+          health={health}
+          peopleCount={people.length}
+          onInvite={invite}
+          inviteToast={inviteToast}
+          people={people}
+          onOpenPeople={() => setPeopleOpen(true)}
+        />
 
-      <ChatTranscript
-        messages={messages}
-        runStatus={runStatus}
-        busyNotice={busyNotice}
-        runOutput={runOutput}
-        runStats={runStats}
-        activeRunId={activeRunId}
-        avatarSlots={
-          new Map(
-            people
-              .filter((p) => p.avatarSlot != null)
-              .map((p) => [p.userId, p.avatarSlot!]),
-          )
-        }
-      />
+        <ChatTranscript
+          messages={messages}
+          runStatus={runStatus}
+          busyNotice={busyNotice}
+          runOutput={runOutput}
+          runStats={runStats}
+          activeRunId={activeRunId}
+          avatarSlots={
+            new Map(
+              people
+                .filter((p) => p.avatarSlot != null)
+                .map((p) => [p.userId, p.avatarSlot!]),
+            )
+          }
+        />
 
-      <Composer
-        people={people}
-        editorRef={parentRef}
-        apiKey={apiKey}
-        apiKeyDraft={apiKeyDraft}
-        setApiKeyDraft={setApiKeyDraft}
-        showApiKeyPanel={showApiKeyPanel}
-        setShowApiKeyPanel={setShowApiKeyPanel}
-        onSaveApiKey={saveApiKey}
-        onRemoveApiKey={removeApiKey}
-        onRun={run}
-        runStatus={runStatus}
-        connStatus={connStatus}
-        promptEmpty={promptEmpty}
-      />
+        <Composer
+          people={people}
+          editorRef={parentRef}
+          apiKey={apiKey}
+          apiKeyDraft={apiKeyDraft}
+          setApiKeyDraft={setApiKeyDraft}
+          showApiKeyPanel={showApiKeyPanel}
+          setShowApiKeyPanel={setShowApiKeyPanel}
+          onSaveApiKey={saveApiKey}
+          onRemoveApiKey={removeApiKey}
+          onRun={run}
+          runStatus={runStatus}
+          connStatus={connStatus}
+          promptEmpty={promptEmpty}
+        />
 
-      <AnimatePresence>
-        {peopleOpen && (
-          <PeoplePanel
-            key="people-panel"
-            people={people}
-            userId={userId}
-            renameDraft={renameDraft}
-            setRenameDraft={setRenameDraft}
-            onCommitRename={commitRename}
-            onClose={() => {
-              setRenameDraft(null);
-              setPeopleOpen(false);
-            }}
-            copied={copied}
-            onCopyLink={copyLink}
-            onNewRoom={newRoom}
-          />
-        )}
-      </AnimatePresence>
-    </div>
+        <AnimatePresence>
+          {peopleOpen && (
+            <PeoplePanel
+              key="people-panel"
+              people={people}
+              userId={userId}
+              renameDraft={renameDraft}
+              setRenameDraft={setRenameDraft}
+              onCommitRename={commitRename}
+              onClose={() => {
+                setRenameDraft(null);
+                setPeopleOpen(false);
+              }}
+              copied={copied}
+              onCopyLink={copyLink}
+              onNewRoom={newRoom}
+            />
+          )}
+        </AnimatePresence>
+      </div>
+    </RoomSettingsProvider>
   );
 }
 
