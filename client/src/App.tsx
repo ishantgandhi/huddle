@@ -25,6 +25,7 @@ import {
   MSG_ROOM_EVENT,
   MSG_RUN,
   MSG_RUN_EVENT,
+  MSG_SHARE_KEY,
   type Mode,
 } from "./protocol";
 import {
@@ -95,6 +96,8 @@ function App() {
   const [roomSettings, setRoomSettings] = useState<RoomSettingsState>(
     DEFAULT_ROOM_SETTINGS,
   );
+  // Server says the host shared a key (the key itself never reaches clients)
+  const [sharedKeyActive, setSharedKeyActive] = useState(false);
   const needsGate = !name || room === null;
   const showHome = room === null && !creating;
   const showJoin = needsGate && !showHome;
@@ -155,6 +158,7 @@ function App() {
     setRoomName(null);
     setEditingRoomName(false);
     setRoomSettings(DEFAULT_ROOM_SETTINGS);
+    setSharedKeyActive(false);
     avatarSlotRef.current = null;
     outputBufferRef.current = "";
 
@@ -270,6 +274,10 @@ function App() {
         const parsed: unknown = JSON.parse(raw);
         if (!parsed || typeof parsed !== "object") return;
         const o = parsed as Record<string, unknown>;
+        if (o.type === "shared_key") {
+          if (typeof o.active === "boolean") setSharedKeyActive(o.active);
+          return;
+        }
         if (o.type !== "settings") return;
         if (typeof o.mode !== "string" || !MODES.includes(o.mode as Mode)) {
           return;
@@ -339,6 +347,14 @@ function App() {
         // Toast only: leave run status, prompt, and chat untouched
         setInviteToast("Only the host can run in this room");
         window.setTimeout(() => setInviteToast(""), 2000);
+        return;
+      }
+      if (event.type === "no_shared_key") {
+        showToast("The host hasn't shared a key yet");
+        return;
+      }
+      if (event.type === "cooldown") {
+        showToast("Slow down, try again in a few seconds");
         return;
       }
       if (event.type === "end") {
@@ -485,6 +501,22 @@ function App() {
     }
   }
 
+  /** Show the shared top-bar toast for 2s. */
+  function showToast(text: string) {
+    setInviteToast(text);
+    window.setTimeout(() => setInviteToast(""), 2000);
+  }
+
+  /** Host only: send the key to the server (null stops sharing). Never stored on disk. */
+  function shareKey(key: string | null) {
+    const ws = providerRef.current?.ws;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, MSG_SHARE_KEY);
+    encoding.writeVarString(encoder, JSON.stringify({ apiKey: key }));
+    ws.send(encoding.toUint8Array(encoder));
+  }
+
   function newRoom() {
     clearRoomFromUrl();
     pendingRoomNameRef.current = null;
@@ -599,6 +631,8 @@ function App() {
           onSaveApiKey={saveApiKey}
           onRemoveApiKey={removeApiKey}
           onRun={run}
+          sharedKeyActive={sharedKeyActive}
+          onShareKey={shareKey}
           runStatus={runStatus}
           connStatus={connStatus}
           promptEmpty={promptEmpty}

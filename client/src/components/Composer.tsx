@@ -1,6 +1,7 @@
-import type { RefObject } from "react";
+import { useState, type RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Avatar } from "../avatar";
+import { useRoomSettings } from "../roomSettings";
 import type { ConnStatus, PresencePerson, RunStatus } from "../types";
 
 /** Presence row, shared editor mount point, API key controls, and send. */
@@ -15,6 +16,8 @@ export function Composer({
   onSaveApiKey,
   onRemoveApiKey,
   onRun,
+  sharedKeyActive,
+  onShareKey,
   runStatus,
   connStatus,
   promptEmpty,
@@ -29,11 +32,18 @@ export function Composer({
   onSaveApiKey: () => void;
   onRemoveApiKey: () => void;
   onRun: () => void;
+  sharedKeyActive: boolean;
+  onShareKey: (key: string | null) => void;
   runStatus: RunStatus;
   connStatus: ConnStatus;
   promptEmpty: boolean;
 }) {
   const reduce = useReducedMotion();
+  const { mode, isHost } = useRoomSettings();
+  // Key to share lives only in this state; cleared as soon as it's sent
+  const [shareDraft, setShareDraft] = useState("");
+  // In shared-key rooms guests never supply a key
+  const sharedGuest = mode === "shared-key" && !isHost;
   const canRun =
     !promptEmpty && runStatus !== "running" && connStatus === "connected";
 
@@ -61,16 +71,18 @@ export function Composer({
         <div className="composer">
           <div ref={editorRef} className="composer-editor" />
           <div className="composer-actions">
-            <button
-              type="button"
-              className="btn-api-key"
-              onClick={() => {
-                setApiKeyDraft(apiKey);
-                setShowApiKeyPanel((open) => !open);
-              }}
-            >
-              API key
-            </button>
+            {!sharedGuest && (
+              <button
+                type="button"
+                className="btn-api-key"
+                onClick={() => {
+                  setApiKeyDraft(apiKey);
+                  setShowApiKeyPanel((open) => !open);
+                }}
+              >
+                API key
+              </button>
+            )}
             <motion.button
               type="button"
               className="btn-send"
@@ -81,7 +93,7 @@ export function Composer({
                   ? "Running"
                   : promptEmpty
                     ? "Enter a prompt"
-                    : apiKey
+                    : apiKey || sharedGuest
                       ? "Run"
                       : "Add key to run"
               }
@@ -90,7 +102,7 @@ export function Composer({
                   ? "Running…"
                   : promptEmpty
                     ? "Enter a prompt"
-                    : apiKey
+                    : apiKey || sharedGuest
                       ? "Run"
                       : "Add key to run"
               }
@@ -112,14 +124,42 @@ export function Composer({
           </div>
         </div>
 
-        {apiKey && !showApiKeyPanel && (
+        {apiKey && !showApiKeyPanel && !sharedGuest && (
           <p className="api-key-status">
             Using your key (...{apiKey.slice(-4)})
           </p>
         )}
 
+        {isHost && mode === "shared-key" && (
+          <div className="api-key-panel">
+            <input
+              type="password"
+              value={shareDraft}
+              onChange={(e) => setShareDraft(e.target.value)}
+              placeholder="Key to share with the room"
+              autoComplete="off"
+            />
+            <button
+              type="button"
+              disabled={!shareDraft.trim()}
+              onClick={() => {
+                onShareKey(shareDraft.trim());
+                setShareDraft("");
+              }}
+            >
+              Share my key
+            </button>
+            {sharedKeyActive && (
+              <button type="button" onClick={() => onShareKey(null)}>
+                Stop sharing
+              </button>
+            )}
+          </div>
+        )}
+        {sharedKeyActive && <p className="api-key-status">Host key active</p>}
+
         <AnimatePresence>
-          {showApiKeyPanel && (
+          {showApiKeyPanel && !sharedGuest && (
             <motion.div
               className="api-key-panel"
               initial={reduce ? false : { opacity: 0, height: 0 }}

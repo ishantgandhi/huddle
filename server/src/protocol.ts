@@ -2,7 +2,7 @@
 
 import { WebSocket } from "ws";
 import * as encoding from "lib0/encoding";
-import { MSG_RUN_EVENT, MSG_ROOM_EVENT } from "./constants.js";
+import { MSG_RUN_EVENT, MSG_ROOM_EVENT, MSG_SHARE_KEY } from "./constants.js";
 import type { Room, RunEvent, RunOptions, Mode } from "./types.js";
 import { MODES } from "./types.js";
 
@@ -14,7 +14,7 @@ const MAX_HOST_TOKEN = 200;
 
 
 /** Room lifecycle / settings events pushed to one client. */
-export type RoomEvent = { type: "settings"; mode: Mode; isHost: boolean };
+export type RoomEvent = { type: "settings"; mode: Mode; isHost: boolean } | {type:"shared_key", active:boolean};
 
 /** Parse the optional Run JSON payload; only keep well-typed, length-capped fields. */
 export function parseRunOptions(raw: string): RunOptions | null {
@@ -95,5 +95,19 @@ export function broadcastRunEvent(room: Room, event: RunEvent) {
     if (socket.readyState === WebSocket.OPEN) {
       sendRunEvent(socket, event);
     }
+  }
+}
+
+/** Parse { apiKey }: a string = share it, null = stop sharing, undefined = invalid payload. */
+export function parseShareKey(text: string): string | null | undefined {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (!parsed || typeof parsed !== "object") return undefined;
+    const apiKey = (parsed as Record<string, unknown>).apiKey;
+    if (apiKey === null) return null;
+    if (typeof apiKey === "string" && apiKey.trim()) return apiKey.trim();
+    return undefined;
+  } catch {
+    return undefined;
   }
 }

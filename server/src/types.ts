@@ -33,7 +33,9 @@ export type RunEvent =
   | { type: "snapshot"; text: string; running: boolean; stats?: RunStats }
   | { type: "busy" }
   | { type: "needs_key" }
-  | { type: "not_host" };
+  | { type: "not_host" }
+  | {type : "no_shared_key"}
+  | {type : "cooldown"};
 
 // One shared Y.Doc + connected sockets per room name
 /** Everything the server keeps for one room. Used by rooms.ts, protocol.ts, and all handlers. */
@@ -48,6 +50,9 @@ export type Room = {
   run: { running: boolean; text: string; stats: RunStats | null };
   settings: { mode: Mode; hostTokenHash: string } | null;
   hosts: Set<WebSocket>;
+  sharedKey: string | null;
+  lastRunAt: number;
+  
 };
 
 export type RunOptions = {

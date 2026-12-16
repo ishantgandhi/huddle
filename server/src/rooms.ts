@@ -29,6 +29,8 @@ export function createRoom(roomId: string): Room {
     run: { running: false, text: "", stats: null },
     settings: getRoomSettings(roomId),
     hosts: new Set(),
+    sharedKey: null,
+    lastRunAt: 0,
   };
   rooms.set(roomId, room);
 

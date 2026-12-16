@@ -8,14 +8,15 @@ import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import * as syncProtocol from "y-protocols/sync";
 import * as awarenessProtocol from "y-protocols/awareness";
-import { MSG_SYNC, MSG_AWARENESS, MSG_RUN, MSG_HELLO } from "./constants.js";
+import { MSG_SYNC, MSG_AWARENESS, MSG_RUN, MSG_HELLO, MSG_SHARE_KEY } from "./constants.js";
 import { createHttpsServer } from "./http.js";
 import { alive, startHeartbeat } from "./heartbeat.js";
 import { rooms, createRoom } from "./rooms.js";
-import { parseRunOptions, sendRunEvent } from "./protocol.js";
+import { parseRunOptions, sendRoomEvent, sendRunEvent } from "./protocol.js";
 import { handleSync } from "./handlers/sync.js";
 import { handleAwareness } from "./handlers/awareness.js";
 import { handleHello } from "./handlers/hello.js";
+import handleShareKey from "./handlers/sharekey.js";
 import { handleRun, stopRoomRun } from "./handlers/run.js";
 import type { RunOptions } from "./types.js";
 
@@ -125,6 +126,12 @@ wss.on("connection", (ws, request) => {
       return;
     }
 
+    if (messageType === MSG_SHARE_KEY) {
+      const text = decoding.readVarString(decoder);
+      handleShareKey(ws, room, text);
+      return;
+    }
+
     if (messageType === MSG_RUN) {
       // Optional payload: { apiKey, senderId, senderName } after the type byte
       let options: RunOptions | null = null;
@@ -140,7 +147,15 @@ wss.on("connection", (ws, request) => {
     const ids = Array.from(room.clientIds.get(ws) ?? []);
     room.clientIds.delete(ws);
     room.sockets.delete(ws);
-    room.hosts.delete(ws);
+    const wasHost = room.hosts.delete(ws);
+
+    // Last host left: drop the shared key and tell whoever is still here
+    if (wasHost && room.hosts.size === 0) {
+      room.sharedKey = null;
+      for (const socket of room.sockets) {
+        sendRoomEvent(socket, { type: "shared_key", active: false });
+      }
+    }
 
     if (ids.length > 0) {
       awarenessProtocol.removeAwarenessStates(room.awareness, ids, null);

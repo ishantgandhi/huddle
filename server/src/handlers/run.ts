@@ -8,6 +8,9 @@ import { buildModelMessages, MODEL_SYSTEM } from "../history.js";
 import { broadcastRunEvent, sendRunEvent } from "../protocol.js";
 import type { ChatMessage, Room, RunOptions, RunStats } from "../types.js";
 
+/** Min gap between runs that use the shared key. */
+const RUN_COOLDOWN_MS = 5000;
+
 /** Cancel the room's in-flight model call. Used when the room empties. */
 export function stopRoomRun(room: Room) {
   room.runAbort?.abort();
@@ -59,9 +62,13 @@ export function handleRun(
   }
 
   // Caller's key stays in this local only — never stored on the room
-  const apiKey = options?.apiKey?.trim() || null;
+  // shared-key rooms: guests always run on the host's key, hosts may use their own
+  const shared = room.settings?.mode === "shared-key";
+  const guest = shared && !room.hosts.has(ws);
+  const ownKey = guest ? null : options?.apiKey?.trim() || null;
+  const apiKey = ownKey ?? (shared ? room.sharedKey : null);
   if (!apiKey) {
-    sendRunEvent(ws, { type: "needs_key" });
+    sendRunEvent(ws, { type: shared ? "no_shared_key" : "needs_key" });
     return;
   }
 
@@ -70,6 +77,14 @@ export function handleRun(
     return;
   }
 
+  // Throttle only runs that spend the host's shared key
+  const usingSharedKey = shared && !ownKey;
+  if (usingSharedKey && Date.now() - room.lastRunAt < RUN_COOLDOWN_MS) {
+    sendRunEvent(ws, { type: "cooldown" });
+    return;
+  }
+
+  room.lastRunAt = Date.now();
   room.run.running = true;
   const ac = new AbortController();
   room.runAbort = ac;
