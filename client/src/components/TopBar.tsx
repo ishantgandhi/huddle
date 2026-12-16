@@ -1,8 +1,11 @@
 import type { MutableRefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { ConnStatus, PresencePerson } from "../types";
+import { MODE_OPTIONS } from "../protocol";
+import { useRoomSettings } from "../roomSettings";
 import { MAX_ROOM_NAME_LENGTH } from "../roomUrl";
 import { AvatarStack } from "./AvatarStack";
+import { ModeIcon } from "./ModeIcon";
 
 /** Logo, editable room title, invite, and avatar stack. */
 export function TopBar({
@@ -41,6 +44,8 @@ export function TopBar({
   onOpenPeople: () => void;
 }) {
   const reduce = useReducedMotion();
+  const { mode, isHost } = useRoomSettings();
+  const modeOption = MODE_OPTIONS.find((o) => o.value === mode);
 
   return (
     <motion.header
@@ -90,6 +95,11 @@ export function TopBar({
         </button>
       )}
       <div className="topbar-right">
+        <span className="mode-label" title={modeOption?.title}>
+          <ModeIcon mode={mode} size={18} />
+          {modeOption?.short}
+        </span>
+        {isHost && <span className="host-chip">You're the host</span>}
         <span
           className={`conn-dot conn-${connStatus}`}
           title={`${connStatus} · server ${health}${peopleCount ? ` · ${peopleCount} here` : ""}`}

@@ -42,10 +42,30 @@ export function Composer({
   const { mode, isHost } = useRoomSettings();
   // Key to share lives only in this state; cleared as soon as it's sent
   const [shareDraft, setShareDraft] = useState("");
-  // In shared-key rooms guests never supply a key
-  const sharedGuest = mode === "shared-key" && !isHost;
+  // In shared-key rooms nobody types a run key; everyone runs on the host's
+  const sharedMode = mode === "shared-key";
+  const hostOnlyBlock = mode === "host-runs" && !isHost;
   const canRun =
-    !promptEmpty && runStatus !== "running" && connStatus === "connected";
+    !promptEmpty &&
+    runStatus !== "running" &&
+    connStatus === "connected" &&
+    !hostOnlyBlock &&
+    (!sharedMode || sharedKeyActive);
+  const runLabel = hostOnlyBlock
+    ? "Only the host can run"
+    : runStatus === "running"
+      ? "Running…"
+      : promptEmpty
+        ? "Enter a prompt"
+        : sharedMode
+          ? sharedKeyActive
+            ? "Run"
+            : isHost
+              ? "Share your key to run"
+              : "Waiting for the host to share a key"
+          : apiKey
+            ? "Run"
+            : "Add key to run";
 
   return (
     <motion.div
@@ -71,7 +91,12 @@ export function Composer({
         <div className="composer">
           <div ref={editorRef} className="composer-editor" />
           <div className="composer-actions">
-            {!sharedGuest && (
+            {sharedMode && !isHost && !sharedKeyActive && (
+              <span className="run-waiting">
+                Waiting for the host to share a key
+              </span>
+            )}
+            {!sharedMode && (
               <button
                 type="button"
                 className="btn-api-key"
@@ -88,24 +113,8 @@ export function Composer({
               className="btn-send"
               onClick={onRun}
               disabled={!canRun}
-              aria-label={
-                runStatus === "running"
-                  ? "Running"
-                  : promptEmpty
-                    ? "Enter a prompt"
-                    : apiKey || sharedGuest
-                      ? "Run"
-                      : "Add key to run"
-              }
-              title={
-                runStatus === "running"
-                  ? "Running…"
-                  : promptEmpty
-                    ? "Enter a prompt"
-                    : apiKey || sharedGuest
-                      ? "Run"
-                      : "Add key to run"
-              }
+              aria-label={runLabel}
+              title={runLabel}
               whileHover={
                 reduce || !canRun ? undefined : { scale: 1.06 }
               }
@@ -124,13 +133,13 @@ export function Composer({
           </div>
         </div>
 
-        {apiKey && !showApiKeyPanel && !sharedGuest && (
+        {apiKey && !showApiKeyPanel && !sharedMode && (
           <p className="api-key-status">
             Using your key (...{apiKey.slice(-4)})
           </p>
         )}
 
-        {isHost && mode === "shared-key" && (
+        {isHost && sharedMode && (
           <div className="api-key-panel">
             <input
               type="password"
@@ -159,7 +168,7 @@ export function Composer({
         {sharedKeyActive && <p className="api-key-status">Host key active</p>}
 
         <AnimatePresence>
-          {showApiKeyPanel && !sharedGuest && (
+          {showApiKeyPanel && !sharedMode && (
             <motion.div
               className="api-key-panel"
               initial={reduce ? false : { opacity: 0, height: 0 }}
@@ -181,8 +190,8 @@ export function Composer({
                 Remove
               </button>
               <p className="api-key-note">
-                The key stays in this tab and is only sent to the server for your
-                own runs.
+                Anthropic, OpenAI or Gemini keys work. The key stays in this tab
+                and is only sent to the server for your own runs.
               </p>
             </motion.div>
           )}

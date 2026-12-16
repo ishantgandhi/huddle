@@ -117,6 +117,25 @@
   gap: 0.5rem;
 }
 
+.mode-label,
+.host-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.host-chip {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 .invite-wrap {
   position: relative;
   display: inline-flex;
@@ -864,6 +883,155 @@
 
 .join-modal button[type="submit"]:hover {
   background: var(--accent-hover);
+}
+
+.join-mode {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  text-align: left;
+}
+
+.join-mode legend {
+  padding: 0;
+  margin-bottom: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.join-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
+}
+
+.join-mode-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.5rem 0.25rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.join-mode-card:hover {
+  background: #f9fafb;
+}
+
+.join-mode-card.is-selected {
+  border-color: var(--accent);
+  background: #f5f8ff;
+}
+
+.join-mode-card:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Radio stays in the DOM for keyboard + screen readers; the card is the visible control */
+.join-modal .join-mode-card input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  pointer-events: none;
+}
+
+.join-mode-name {
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.join-mode-desc,
+.join-mode-note {
+  margin: 0.45rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.join-mode-desc strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.join-mode-note {
+  margin-top: 0.15rem;
+  font-style: italic;
+}
+
+/* Tiny relation diagrams: who holds the key, who can run */
+.mode-diagram {
+  height: 2.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  max-width: 100%;
+}
+
+.diagram-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.diagram-faded {
+  display: inline-flex;
+  opacity: 0.35;
+  filter: grayscale(0.7);
+}
+
+.diagram-host {
+  position: relative;
+  display: inline-flex;
+}
+
+.diagram-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -3px;
+  width: 13px;
+  height: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.diagram-link {
+  color: var(--accent);
+}
+
+.diagram-link-off {
+  color: #9ca3af;
+}
+
+.mode-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.mode-icon > span {
+  display: inline-flex;
+}
+
+.run-waiting {
+  font-size: 0.75rem;
+  color: var(--muted);
 }
 
 .panel-footer {

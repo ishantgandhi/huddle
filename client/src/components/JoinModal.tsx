@@ -1,6 +1,8 @@
 import { useRef, useState, type FormEvent } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Avatar } from "../avatar";
+import { MODE_OPTIONS, type Mode } from "../protocol";
+import { ModeDiagram } from "./ModeIcon";
 import {
   MAX_NAME_LENGTH,
   normalizeName,
@@ -23,7 +25,7 @@ export function JoinModal({
   userId: string;
   createMode: boolean;
   initialName: string | null;
-  onJoin: (name: string, roomTitle?: string) => void;
+  onJoin: (name: string, roomTitle?: string, mode?: Mode) => void;
   /** Shown on create flow so users can return to the home screen. */
   onBack?: () => void;
 }) {
@@ -33,13 +35,15 @@ export function JoinModal({
   );
   const fallbackRef = useRef(draft);
   const [roomDraft, setRoomDraft] = useState(DEFAULT_ROOM_NAME);
+  const [mode, setMode] = useState<Mode>("own-key");
+  const selected = MODE_OPTIONS.find((o) => o.value === mode)!;
 
   /** Save identity (and optional room title) then enter. */
   function submit(e?: FormEvent) {
     e?.preventDefault();
     const nextName = normalizeName(draft, fallbackRef.current);
     if (createMode) {
-      onJoin(nextName, normalizeRoomName(roomDraft));
+      onJoin(nextName, normalizeRoomName(roomDraft), mode);
       return;
     }
     onJoin(nextName);
@@ -92,6 +96,38 @@ export function JoinModal({
               aria-label="Room name"
             />
           </label>
+        )}
+        {createMode && (
+          <fieldset className="join-mode">
+            <legend>Who can run?</legend>
+            <div className="join-mode-grid">
+              {MODE_OPTIONS.map((o) => (
+                <label
+                  key={o.value}
+                  className={`join-mode-card${mode === o.value ? " is-selected" : ""}`}
+                  title={o.title}
+                >
+                  <input
+                    type="radio"
+                    name="mode"
+                    value={o.value}
+                    checked={mode === o.value}
+                    onChange={() => setMode(o.value)}
+                  />
+                  <ModeDiagram mode={o.value} />
+                  <span className="join-mode-name">{o.short}</span>
+                </label>
+              ))}
+            </div>
+            <p className="join-mode-desc">
+              <strong>{selected.title}.</strong> {selected.desc}
+            </p>
+            {mode === "shared-key" && (
+              <p className="join-mode-note">
+                Your key is held in server memory only and wiped when you leave.
+              </p>
+            )}
+          </fieldset>
         )}
         <motion.button
           type="submit"

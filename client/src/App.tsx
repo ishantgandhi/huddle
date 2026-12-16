@@ -19,7 +19,6 @@ import { TopBar } from "./components/TopBar";
 import { generateHostToken, loadHostToken, saveHostToken } from "./hostToken";
 import { loadIdentity, normalizeName, saveName } from "./identity";
 import {
-  CREATE_ROOM_MODE,
   MODES,
   MSG_HELLO,
   MSG_ROOM_EVENT,
@@ -440,14 +439,14 @@ function App() {
   }, [room, userId, ready]); // renames use the awareness effect, not a reconnect
 
   /** Persist display name; when creating, allocate room id and stash title for sync. */
-  function handleJoin(nextName: string, roomTitle?: string) {
+  function handleJoin(nextName: string, roomTitle?: string, mode?: Mode) {
     saveName(nextName);
     setName(nextName);
     if (room === null) {
       const roomId = crypto.randomUUID();
       const token = generateHostToken();
       saveHostToken(roomId, token);
-      claimModeRef.current = CREATE_ROOM_MODE;
+      claimModeRef.current = mode ?? null;
       pendingRoomNameRef.current = roomTitle ?? DEFAULT_ROOM_NAME;
       setRoomInUrl(roomId);
       setRoom(roomId);

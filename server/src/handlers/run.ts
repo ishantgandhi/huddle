@@ -1,10 +1,10 @@
-// Handles Run requests and streams Gemini output to the room. Called from index.ts message routing.
+// Handles Run requests and streams model output (Anthropic, OpenAI or Gemini) to the room. Called from index.ts message routing.
 
 import { randomUUID } from "node:crypto";
 import { streamText } from "ai";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { WebSocket } from "ws";
 import { buildModelMessages, MODEL_SYSTEM } from "../history.js";
+import { modelForKey } from "../model.js";
 import { broadcastRunEvent, sendRunEvent } from "../protocol.js";
 import type { ChatMessage, Room, RunOptions, RunStats } from "../types.js";
 
@@ -50,7 +50,7 @@ function tokensFromUsage(usage: unknown): Pick<
   };
 }
 
-/** Start a Gemini stream for the room prompt and broadcast events. Used by index.ts. */
+/** Start a model stream for the room prompt and broadcast events. Used by index.ts. */
 export function handleRun(
   ws: WebSocket,
   room: Room,
@@ -133,7 +133,7 @@ export function handleRun(
       room.run.stats = null;
       broadcastRunEvent(room, { type: "start", runId });
 
-      const model = createGoogleGenerativeAI({ apiKey })("gemini-3.8-flash");
+      const model = modelForKey(apiKey);
 
       // Room cancel + 2 min ceiling so a hung call can't hold the lock forever
       const abortSignal = AbortSignal.any([

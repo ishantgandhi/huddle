@@ -49,7 +49,11 @@ export function HomeScreen({ onStart }: { onStart: () => void }) {
           className={
             a.mobileHide ? "home-floater home-floater-hide-sm" : "home-floater"
           }
-          style={{ left: a.left, top: a.top }}
+          // min() keeps big floaters fully on screen at narrow/short sizes (negative offsets still bleed off the edge on purpose)
+          style={{
+            left: `min(${a.left}, calc(100% - ${a.size}px))`,
+            top: `min(${a.top}, calc(100% - ${a.size}px))`,
+          }}
           initial={
             reduce
               ? false
