@@ -14,5 +14,8 @@ export const MSG_HELLO = 6;
 
 export const MSG_ROOM_EVENT = 7;
 
+export const MSG_SHARE_KEY= 8;
+
 /** Max chat turns sent to the model (then trimmed/merged). Used by history.ts. */
 export const MAX_HISTORY_MESSAGES = 20;
+

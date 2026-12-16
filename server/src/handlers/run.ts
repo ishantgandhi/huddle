@@ -53,6 +53,11 @@ export function handleRun(
   room: Room,
   options: RunOptions | null,
 ) {
+  if (room.settings?.mode === "host-runs" && !room.hosts.has(ws)) {
+    sendRunEvent(ws, { type: "not_host" });
+    return;
+  }
+
   // Caller's key stays in this local only — never stored on the room
   const apiKey = options?.apiKey?.trim() || null;
   if (!apiKey) {

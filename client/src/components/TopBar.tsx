@@ -36,7 +36,7 @@ export function TopBar({
   health: "checking" | "connected" | "offline";
   peopleCount: number;
   onInvite: () => void;
-  inviteToast: boolean;
+  inviteToast: string;
   people: PresencePerson[];
   onOpenPeople: () => void;
 }) {
@@ -113,7 +113,7 @@ export function TopBar({
                 exit={reduce ? undefined : { opacity: 0, y: 4, scale: 0.96 }}
                 transition={{ type: "spring", stiffness: 420, damping: 28 }}
               >
-                Invite copied
+                {inviteToast}
               </motion.div>
             )}
           </AnimatePresence>

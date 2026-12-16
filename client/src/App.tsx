@@ -72,7 +72,7 @@ function App() {
   const [name, setName] = useState(() => loadIdentity().name);
   const [people, setPeople] = useState<PresencePerson[]>([]);
   const [copied, setCopied] = useState(false);
-  const [inviteToast, setInviteToast] = useState(false);
+  const [inviteToast, setInviteToast] = useState(""); // toast text, "" = hidden
   const [runStatus, setRunStatus] = useState<RunStatus>("idle");
   const [runOutput, setRunOutput] = useState("");
   const [busyNotice, setBusyNotice] = useState("");
@@ -335,6 +335,12 @@ function App() {
         setShowApiKeyPanel(true);
         return;
       }
+      if (event.type === "not_host") {
+        // Toast only: leave run status, prompt, and chat untouched
+        setInviteToast("Only the host can run in this room");
+        window.setTimeout(() => setInviteToast(""), 2000);
+        return;
+      }
       if (event.type === "end") {
         flushOutputNow();
         setBusyNotice("");
@@ -472,8 +478,8 @@ function App() {
   async function invite() {
     try {
       await navigator.clipboard.writeText(window.location.href);
-      setInviteToast(true);
-      window.setTimeout(() => setInviteToast(false), 2000);
+      setInviteToast("Invite copied");
+      window.setTimeout(() => setInviteToast(""), 2000);
     } catch {
       // Clipboard permission denied — no toast
     }
