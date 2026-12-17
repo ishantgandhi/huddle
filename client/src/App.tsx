@@ -215,7 +215,9 @@ function App() {
     ytext.observe(syncPromptEmpty);
     syncPromptEmpty();
 
-    const provider = new WebsocketProvider(WS_URL, room, ydoc);
+    const provider = new WebsocketProvider(WS_URL, room, ydoc, {
+      params: { userId },
+    });
     providerRef.current = provider;
 
     const onStatus = ({ status }: { status: ConnStatus }) => {

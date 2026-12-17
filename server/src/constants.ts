@@ -17,7 +17,13 @@ export const MSG_HELLO = 6;
 export const MSG_ROOM_EVENT = 7;
 
 /** Server sends share key to the client. Used in rooms.ts and handlers/share.ts. */
-export const MSG_SHARE_KEY= 8;
+export const MSG_SHARE_KEY = 8;
+
+/** Client sets room locked on/off (host only). Used in index.ts and handlers/lock.ts. */
+export const MSG_LOCK = 9;
+
+/** Client sends lock room message to the server. Used in index.ts and handlers/lock.ts. */
+export const MSG_LOCK_ROOM = 9;
 
 /** Max chat turns sent to the model (then trimmed/merged). Used by history.ts. */
 export const MAX_HISTORY_MESSAGES = 20;

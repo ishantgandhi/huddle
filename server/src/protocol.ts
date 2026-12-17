@@ -14,7 +14,10 @@ const MAX_HOST_TOKEN = 200;
 
 
 /** Room lifecycle / settings events pushed to one client. */
-export type RoomEvent = { type: "settings"; mode: Mode; isHost: boolean } | {type:"shared_key", active:boolean};
+export type RoomEvent =
+  | { type: "settings"; mode: Mode; isHost: boolean }
+  | { type: "shared_key"; active: boolean }
+  | { type: "locked"; locked: boolean };
 
 /** Parse the optional Run JSON payload; only keep well-typed, length-capped fields. */
 export function parseRunOptions(raw: string): RunOptions | null {

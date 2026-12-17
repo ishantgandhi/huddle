@@ -52,6 +52,8 @@ export type Room = {
   hosts: Set<WebSocket>;
   sharedKey: string | null;
   lastRunAt: number;
+  locked: boolean;
+  members: Set<string>;
   
 };
 

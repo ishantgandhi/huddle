@@ -5,7 +5,7 @@ import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import * as syncProtocol from "y-protocols/sync";
 import * as awarenessProtocol from "y-protocols/awareness";
-import { MSG_SYNC, MSG_AWARENESS, MSG_RUN, MSG_HELLO, MSG_SHARE_KEY } from "./constants.js";
+import { MSG_SYNC, MSG_AWARENESS, MSG_RUN, MSG_HELLO, MSG_SHARE_KEY, MSG_LOCK } from "./constants.js";
 import { config } from "./config.js";
 import { createAppServer, usesTls } from "./http.js";
 import { alive, startHeartbeat } from "./heartbeat.js";
@@ -16,6 +16,7 @@ import { handleSync } from "./handlers/sync.js";
 import { handleAwareness } from "./handlers/awareness.js";
 import { handleHello } from "./handlers/hello.js";
 import handleShareKey from "./handlers/sharekey.js";
+import { handleLock } from "./handlers/lock.js";
 import { handleRun, stopRoomRun } from "./handlers/run.js";
 import type { RunOptions } from "./types.js";
 
@@ -35,15 +36,20 @@ wss.on("connection", (ws, request) => {
   });
 
   // Room name = URL path, e.g. wss://localhost:1234/<uuid> → uuid
-  const roomId = new URL(
-    request.url ?? "/",
-    "https://localhost",
-  ).pathname.replace(/^\/+/, "");
+  const url = new URL(request.url ?? "/", "https://localhost");
+  const roomId = url.pathname.replace(/^\/+/, "");
+  const userId = url.searchParams.get("userId");
 
   // Reject empty / oversized / weird paths from untrusted clients
   if (!roomId || !/^[A-Za-z0-9_-]{1,64}$/.test(roomId)) {
     console.error("invalid room id", roomId);
     ws.close(1008, "invalid room");
+    return;
+  }
+
+  if (!userId) {
+    console.error("no user id", roomId);
+    ws.close(1008, "no user id");
     return;
   }
 
@@ -56,7 +62,14 @@ wss.on("connection", (ws, request) => {
     return;
   }
 
+  if (room.locked && !room.members.has(userId)) {
+    console.error("room locked", roomId, userId);
+    ws.close(1008, "room locked");
+    return;
+  }
+
   room.sockets.add(ws);
+  room.members.add(userId);
   room.clientIds.set(ws, new Set());
 
   // Kick off sync: send SyncStep1 so the client can reply with missing state
@@ -121,6 +134,12 @@ wss.on("connection", (ws, request) => {
     if (messageType === MSG_SHARE_KEY) {
       const text = decoding.readVarString(decoder);
       handleShareKey(ws, room, text);
+      return;
+    }
+
+    if (messageType === MSG_LOCK) {
+      const text = decoding.readVarString(decoder);
+      handleLock(ws, room, text);
       return;
     }
 
