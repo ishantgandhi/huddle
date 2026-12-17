@@ -1,178 +1,67 @@
 # Huddle
 
-A multiplayer AI prompt sandbox where people share a link, edit one prompt together with live cursors, and watch one model response stream to everyone.
+A multiplayer prompt box: share a link, edit one prompt together with live cursors, and watch a single AI answer stream to everyone in the room.
 
-Status: in active development. The core app works locally. A hosted demo is coming soon.
+Live: https://huddletogether.vercel.app
 
-<!-- TODO: add live demo URL -->
-<!-- TODO: add demo GIF -->
+## What it does
 
-I built this to learn how real-time collaboration and streamed model calls fit together in one small product.
+Anyone with a room link can join without an account. Everyone edits the same prompt at the same time and sees each other's cursors. When someone presses Run, the prompt is sent to a model once and the reply streams to every person in the room together. The prompt and the chat live in one shared Yjs document, so everyone always sees the same state.
 
-## What works today
+## Run modes
 
-- Shared prompt editing with live cursors and presence (who's in the room)
-- Generated blob avatars and friendly display names
-- Rooms joined by URL (`?room=…`), with an editable room title
-- Invite copies the room link
-- Shared chat history for everyone in the room (stored in the Yjs doc)
-- One Gemini response streamed to every client in the room
-- One run at a time per room (others get a busy signal)
-- Bring-your-own-key: each person pastes a Gemini API key in the UI; there is no server-side model key
+The host picks a mode when creating the room. The server enforces it.
 
-## In progress / planned
+- **Own key:** every person runs with their own API key, so nobody pays for anyone else.
+- **Host runs:** everyone can edit, but only the host can press Run.
+- **Shared key:** the host shares their key for the session and anyone can run on it. The key is held in server memory only and dropped when the last host leaves.
 
-Not finished yet:
-
-- Room run modes (`host-runs`, `shared-key`, `own-key`). Host claim and settings sync exist; the run path does not enforce modes yet.
-- Deployment / a hosted demo
+Keys from Anthropic, OpenAI and Gemini work. The provider is picked from the key prefix.
 
 ## How it works
 
-Each room has a Yjs document on the server. That doc is the source of truth for the shared editor text (`codemirror`), chat messages (`messages`), and room metadata (`meta`). Clients connect over a WebSocket and sync with the usual Yjs sync and awareness messages. Awareness carries cursors and presence (name, avatar seat, color).
+**Sync.** The server is a small Node program built on `ws` and Yjs. It keeps one `Y.Doc` per room, sends a sync step 1 when a client connects, applies incoming updates, and forwards each update to every other socket in the room. Cursors and presence use the Yjs awareness protocol. The client side uses `y-websocket` and CodeMirror. On top of that I added a few app messages, framed as a leading varuint type and then a payload: run request, run events, hello (host token and mode), room events and share key.
 
-The Node server also speaks a few app-specific message types. Framing is simple: the first varuint is the type, then a payload when needed.
+**Update log.** Every document update is appended as a row in a SQLite `updates` table, next to a `room_settings` table that holds the mode and a hash of the host token. Compaction of that log and replaying it into a new room after everyone leaves are not built yet, so the log is write-only for now.
 
-```
-  browser  <── wss ──>  HTTPS/WS server  ──>  Gemini (caller's key)
-     │                      │
-     │   Yjs sync (0)       │  fan-out chunks
-     │   awareness (1)      │
-     │   run (4) ───────────┘
-     │   run events (5)
-     │   hello (6) / room events (7)
-```
+**One call, many readers.** When Run is pressed, the server takes the shared prompt, appends it to the shared chat array, clears the editor text, and starts one model call with the Vercel AI SDK. Each text chunk is broadcast to every open socket in the room. When the stream finishes, the full reply is written into the shared document so late joiners see it.
 
-| Type | Direction | Purpose |
-|------|-----------|---------|
-| 0 | both | Yjs document sync |
-| 1 | both | Awareness (cursors / presence) |
-| 4 | client → server | Start a model run (JSON: `apiKey`, `senderId`, `senderName`) |
-| 5 | server → client | Run lifecycle (`start`, `chunk`, `end`, `error`, `busy`, `needs_key`, `snapshot`, …) |
-| 6 | client → server | Hello (optional host token + mode) |
-| 7 | server → client | Room settings (`mode`, `isHost`) |
+**The run lock.** Each room has a `running` flag. A second Run while one is in flight gets a `busy` event instead of starting another call. The flag clears when the stream ends, fails or times out (two minutes), and the call is aborted if the room empties. In shared key mode there is also a five second cooldown between runs on the host's key.
 
-When someone hits Run, the server takes the shared prompt, appends a user turn to the shared messages array, clears the editor text, calls Gemini with that person's key, and broadcasts `chunk` events to every open socket in the room. A room-level lock stops a second run until the first finishes or the room empties.
+## Run locally
 
-Every Yjs document update is appended to a SQLite `updates` table (`server/huddle.db`). Room host settings (token hash + mode) live in `room_settings`. When the last client leaves, the in-memory room is torn down; reloading that history into a new room instance is not wired up yet.
-
-## Tech stack
-
-- Client: React, Vite, CodeMirror, Yjs, y-websocket, y-codemirror.next, Framer Motion
-- Server: Node, `ws`, Yjs, y-protocols, better-sqlite3, Vercel AI SDK + `@ai-sdk/google`
-- npm workspaces (`client`, `server`)
-
-## Run it locally
-
-### Prerequisites
-
-- Node.js (this repo uses current npm workspaces)
-- A Gemini API key from Google AI Studio (you paste it in the app UI)
-- Local TLS certs for the server (see below)
-
-### Install
+You need Node.js and a local TLS certificate, because the dev server uses `wss://`.
 
 ```bash
 npm install
-```
 
-### HTTPS certificates
-
-The server reads:
-
-- `server/certs/cert.pem`
-- `server/certs/key.pem`
-
-Those files are gitignored. Create them once. With [mkcert](https://github.com/FiloSottile/mkcert):
-
-```bash
+# one-time: create a local cert (mkcert shown, openssl also works)
 mkdir -p server/certs
 mkcert -key-file server/certs/key.pem -cert-file server/certs/cert.pem localhost 127.0.0.1
-```
 
-Or with openssl:
-
-```bash
-mkdir -p server/certs
-openssl req -x509 -newkey rsa:2048 -nodes \
-  -keyout server/certs/key.pem \
-  -out server/certs/cert.pem \
-  -days 365 \
-  -subj "/CN=localhost"
-```
-
-Browsers and the Vite client will need to trust a self-signed cert (mkcert does that for you; openssl usually means a one-time browser exception for `https://localhost:1234`).
-
-### Env files
-
-- `server/.env` — loaded by the server on boot (optional; the app does not require a server-side Gemini key)
-- `client/.env.development` — sets `VITE_SITE_URL=http://localhost:5173` for Open Graph absolute URLs in `index.html`
-- `client/.env.example` — documents `VITE_SITE_URL`
-
-### Start
-
-```bash
 npm run dev
 ```
 
-That starts both workspaces:
+- Client: http://localhost:5173
+- Server: https://localhost:1234
 
-- Client: [http://localhost:5173](http://localhost:5173)
-- Server: [https://localhost:1234](https://localhost:1234) (WebSocket on the same port)
+The `dev` script in `server/package.json` sets `CERT_PATH` and `KEY_PATH` to those files. With a self-signed cert (openssl instead of mkcert), open https://localhost:1234 once and accept the browser warning.
 
-Or separately:
+There is no server-side model key. Paste your own API key in the app when you run.
 
-```bash
-npm run dev -w server
-npm run dev -w client
-```
+## Deployment
 
-Open the client, start or join a room, paste your Gemini API key in the composer, and run. The app has no server-side model key; each person uses their own.
+- **Server:** an AWS Lightsail instance. The Node server runs as a systemd service with `npm run build` then `npm start`, and Caddy sits in front of it to provide HTTPS and proxy WebSocket traffic. Caddy handles TLS, so the server itself runs plain HTTP and leaves `CERT_PATH` and `KEY_PATH` unset.
+- **Client:** Vercel, with the project root set to `client`. `client/vercel.json` rewrites every path to `index.html` so room links work on refresh.
+- **Config:** everything comes from environment variables. See `server/.env.example` and `client/.env.example` for the full lists.
 
-## Security notes
+| Where | Variable | Purpose |
+|-------|----------|---------|
+| server | `PORT`, `HOST` | Where the server listens (default 1234) |
+| server | `DB_PATH` | SQLite file, folder is created if missing |
+| server | `CERT_PATH`, `KEY_PATH` | Set both to serve HTTPS directly |
+| server | `ANTHROPIC_MODEL`, `OPENAI_MODEL`, `GEMINI_MODEL` | Optional model overrides |
+| client | `VITE_SERVER_URL` | Server address, `https` means `wss` |
+| client | `VITE_SITE_URL` | Public site URL for the Open Graph tags |
 
-- The API key is kept in React state for the tab (not written to `localStorage` by the app).
-- On Run, the client sends the key in the type-4 payload. The server uses it for that call only as a local variable and does not put it on the shared Yjs doc or in SQLite.
-- The UI only shows the last four characters of the key after you save it.
-
-## Benchmarks (local)
-
-Measured on localhost (`wss://localhost:1234`) on 2026-12-15. These are local-machine numbers, not WAN numbers.
-
-| What | Result |
-|------|--------|
-| Edit propagation to 20 concurrent clients | median **4 ms**, p95 **9 ms** (30 trials; latency until the last peer saw each marker) |
-| Compaction after a 2,000-edit session | **2,286 → 1** rows; stored bytes **40,438 → 6,820** (83.1% smaller); compact time **204 ms** |
-
-Edit propagation measures how long a Yjs text insert takes to reach every other client in one process. Compaction measures stored update rows/bytes in SQLite (not the on-disk file size; SQLite does not shrink the file without `VACUUM`).
-
-## Project structure
-
-```
-huddle/
-  package.json          # workspaces + `npm run dev`
-  client/               # Vite React app
-    index.html          # title, OG/Twitter tags, icons
-    public/             # og.png, icon.png
-    src/
-      App.tsx           # room connect, hello, run, UI wiring
-      avatar.tsx        # blob avatars
-      components/       # Home, join, chat, composer, people, top bar
-      protocol.ts       # MSG_* constants shared with the server framing
-  server/
-    certs/              # local TLS (gitignored)
-    huddle.db           # SQLite (gitignored)
-    src/
-      index.ts          # HTTPS + WebSocket entry
-      rooms.ts          # in-memory rooms, sync fan-out, update logging
-      db.ts             # SQLite updates + room_settings
-      handlers/         # sync, awareness, hello, run
-      protocol.ts       # encode/parse helpers
-      history.ts        # chat → model messages
-```
-
-## .gitignore check
-
-Covered today: `node_modules/`, `dist/`, `.env`, `server/certs/`, `*.db` (+ wal/shm).
-
-Missing or worth tightening: `server/bench/results/` is not ignored (the folder exists). `client/.env.development` is tracked (it only has the public site URL, not a secret). There is no `LICENSE` file in the repo, so this README has no license section.
+## Benchmarks
