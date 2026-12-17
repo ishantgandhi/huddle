@@ -1,7 +1,7 @@
 import type { MouseEvent } from "react";
 import { Blob } from "./Blob";
+import { HeroAnimation } from "./HeroAnimation";
 import { L } from "./looks";
-import { RoomMock } from "./RoomMock";
 
 function scrollToHow(e: MouseEvent) {
   e.preventDefault();
@@ -15,11 +15,34 @@ export function Hero({ onStart }: { onStart: () => void }) {
   return (
     <section className="lp-hero" aria-labelledby="hero-title">
       <div className="lp-wrap">
-        {/* Sit in the side gutters beside the text column; hidden when there's no room */}
-        <Blob look={L.rex} size={92} className="lp-deco lp-deco-wide" style={{ left: "1%", top: "1.5rem" }} />
-        <Blob look={L.pip} size={58} delay={1.2} className="lp-deco lp-deco-wide" style={{ left: "9%", top: "13rem" }} />
-        <Blob look={L.bo} size={84} delay={0.6} className="lp-deco lp-deco-wide" style={{ right: "1%", top: "1rem" }} />
-        <Blob look={L.nia} size={62} delay={1.8} className="lp-deco lp-deco-wide" style={{ right: "8%", top: "13.5rem" }} />
+        <Blob
+          look={L.rex}
+          size={80}
+          className="lp-deco lp-deco-wide"
+          style={{ left: "2%", top: "1rem" }}
+        />
+        <Blob
+          look={L.pip}
+          size={52}
+          delay={1.2}
+          className="lp-deco lp-deco-wide"
+          style={{ left: "8%", top: "11rem" }}
+        />
+        <Blob
+          look={L.bo}
+          size={72}
+          delay={0.6}
+          className="lp-deco lp-deco-wide"
+          style={{ right: "2%", top: "0.75rem" }}
+        />
+        <Blob
+          look={L.nia}
+          size={56}
+          delay={1.8}
+          className="lp-deco lp-deco-wide"
+          style={{ right: "7%", top: "11.5rem" }}
+        />
+
         <div className="lp-hero-top">
           <h1 id="hero-title" className="lp-h1">
             Write prompts together, in real time.
@@ -43,10 +66,20 @@ export function Hero({ onStart }: { onStart: () => void }) {
           </div>
         </div>
 
-        <div className="lp-mock-wrap">
-          <Blob look={L.zed} size={64} delay={0.4} className="lp-peek lp-peek-right" />
-          <Blob look={L.ivy} size={56} delay={1.4} className="lp-peek lp-peek-left" />
-          <RoomMock />
+        <div className="lp-anim-wrap">
+          <Blob
+            look={L.zed}
+            size={56}
+            delay={0.4}
+            className="lp-peek lp-peek-right"
+          />
+          <Blob
+            look={L.ivy}
+            size={48}
+            delay={1.4}
+            className="lp-peek lp-peek-left"
+          />
+          <HeroAnimation />
         </div>
       </div>
     </section>
