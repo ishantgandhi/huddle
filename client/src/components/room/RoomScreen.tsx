@@ -86,7 +86,7 @@ export function RoomScreen({
   apiKeyDraft: string;
   setApiKeyDraft: (value: string) => void;
   showApiKeyPanel: boolean;
-  setShowApiKeyPanel: (open: boolean) => void;
+  setShowApiKeyPanel: Dispatch<SetStateAction<boolean>>;
   onSaveApiKey: () => void;
   onRemoveApiKey: () => void;
   onRun: () => void;
