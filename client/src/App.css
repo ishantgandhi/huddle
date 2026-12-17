@@ -583,6 +583,19 @@ button.btn-lock-icon:focus-visible {
   background: transparent;
 }
 
+/* Name beside caret on the same line (hover-only; less clipping). */
+.composer-editor .cm-ySelectionInfo {
+  top: 0;
+  left: 0.45em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #111827;
+}
+
 .composer-actions {
   display: flex;
   align-items: center;
