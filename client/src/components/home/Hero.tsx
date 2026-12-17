@@ -1,7 +1,9 @@
 import type { MouseEvent } from "react";
+import { useReducedMotion } from "framer-motion";
 import { Blob } from "./Blob";
 import { HeroAnimation } from "./HeroAnimation";
 import { L } from "./looks";
+import { RoomMock } from "./RoomMock";
 
 function scrollToHow(e: MouseEvent) {
   e.preventDefault();
@@ -12,6 +14,8 @@ function scrollToHow(e: MouseEvent) {
 }
 
 export function Hero({ onStart }: { onStart: () => void }) {
+  const reduceMotion = useReducedMotion();
+
   return (
     <section className="lp-hero" aria-labelledby="hero-title">
       <div className="lp-wrap">
@@ -66,21 +70,39 @@ export function Hero({ onStart }: { onStart: () => void }) {
           </div>
         </div>
 
-        <div className="lp-anim-wrap">
-          <Blob
-            look={L.zed}
-            size={56}
-            delay={0.4}
-            className="lp-peek lp-peek-right"
-          />
-          <Blob
-            look={L.ivy}
-            size={48}
-            delay={1.4}
-            className="lp-peek lp-peek-left"
-          />
-          <HeroAnimation />
-        </div>
+        {reduceMotion ? (
+          <div className="lp-mock-wrap">
+            <Blob
+              look={L.zed}
+              size={64}
+              delay={0.4}
+              className="lp-peek lp-peek-right"
+            />
+            <Blob
+              look={L.ivy}
+              size={56}
+              delay={1.4}
+              className="lp-peek lp-peek-left"
+            />
+            <RoomMock />
+          </div>
+        ) : (
+          <div className="lp-anim-wrap">
+            <Blob
+              look={L.zed}
+              size={56}
+              delay={0.4}
+              className="lp-peek lp-peek-right"
+            />
+            <Blob
+              look={L.ivy}
+              size={48}
+              delay={1.4}
+              className="lp-peek lp-peek-left"
+            />
+            <HeroAnimation />
+          </div>
+        )}
       </div>
     </section>
   );
