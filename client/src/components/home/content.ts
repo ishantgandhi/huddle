@@ -7,22 +7,22 @@ export const WHY = [
   {
     title: "Prompting is usually solo",
     body: "Teams paste drafts back and forth in chat. Here everyone works on the same prompt at the same moment.",
-    peek: { look: L.maya, side: "right" as const },
+    peek: { look: L.maya, from: "top" as const, x: 68 },
   },
   {
     title: "One answer, one room",
     body: "A single run streams live to everyone, so you're all reacting to the same output.",
-    peek: { look: L.dev, side: "left" as const },
+    peek: { look: L.dev, from: "bottom" as const, x: 14 },
   },
   {
     title: "The chat sticks around",
     body: "History is saved with the room. Come back tomorrow and pick up where you left off.",
-    peek: { look: L.sam, side: "right" as const },
+    peek: { look: L.sam, from: "top" as const, x: 22 },
   },
   {
     title: "No accounts",
     body: "Open a link, type your name, start writing.",
-    peek: { look: L.nia, side: "left" as const },
+    peek: { look: L.nia, from: "bottom" as const, x: 58 },
   },
 ];
 
@@ -114,9 +114,5 @@ export const FAQ = [
   {
     q: "How many people can join a room?",
     a: "Up to 20 people.",
-  },
-  {
-    q: "How long do rooms last?",
-    a: "Rooms are saved so you can come back to them. Huddle is a demo project, so old rooms may be cleared out from time to time.",
   },
 ];

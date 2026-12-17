@@ -5,7 +5,7 @@ import * as Y from "yjs";
 import * as encoding from "lib0/encoding";
 import * as syncProtocol from "y-protocols/sync";
 import * as awarenessProtocol from "y-protocols/awareness";
-import { getRoomSettings, saveUpdate } from "./db.js";
+import { getRoomSettings, loadUpdates, saveUpdate } from "./db.js";
 import { MSG_SYNC, MSG_AWARENESS } from "./constants.js";
 import type { Room } from "./types.js";
 
@@ -16,6 +16,10 @@ export const rooms = new Map<string, Room>();
 export function createRoom(roomId: string): Room {
   // First client in this room: create doc + socket set
   const ydoc = new Y.Doc();
+  // Replay before the update listener so load doesn't re-append every row
+  for (const update of loadUpdates(roomId)) {
+    Y.applyUpdate(ydoc, update);
+  }
   const sockets = new Set<WebSocket>();
   const awareness = new awarenessProtocol.Awareness(ydoc);
   const clientIds = new Map<WebSocket, Set<number>>();

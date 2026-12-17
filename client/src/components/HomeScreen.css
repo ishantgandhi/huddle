@@ -183,6 +183,17 @@
   left: 22px;
 }
 
+/* Why cards: sit on the edge, in front of the card */
+.lp-cell > .lp-peek {
+  top: -22px;
+  z-index: 2;
+}
+
+.lp-cell > .lp-peek-bottom {
+  top: auto;
+  bottom: -22px;
+}
+
 /* —— Room mock —— */
 .lp-mock-wrap {
   position: relative;
@@ -440,16 +451,17 @@
 
 /* Reuse the create-modal relation diagram, scaled up */
 .lp-mode-art {
-  height: 4.4rem;
+  height: 6rem;
   margin-bottom: 0.9rem;
   display: flex;
   align-items: center;
+  justify-content: center;
 }
 
 .lp-mode-art .mode-diagram {
   height: 2.5rem;
-  transform: scale(1.65);
-  transform-origin: left center;
+  transform: scale(2.2);
+  transform-origin: center;
 }
 
 .lp-card-road {

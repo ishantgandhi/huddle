@@ -5,6 +5,8 @@ dist/
 !.env.example
 !.env.development
 server/certs/
+server/bench/
 *.db
 *.db-wal
 *.db-shm
+docs/benchmarks.md

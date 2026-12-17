@@ -9,6 +9,7 @@ import { MSG_SYNC, MSG_AWARENESS, MSG_RUN, MSG_HELLO, MSG_SHARE_KEY } from "./co
 import { config } from "./config.js";
 import { createAppServer, usesTls } from "./http.js";
 import { alive, startHeartbeat } from "./heartbeat.js";
+import { compactRoom } from "./db.js";
 import { rooms, createRoom } from "./rooms.js";
 import { parseRunOptions, sendRoomEvent, sendRunEvent } from "./protocol.js";
 import { handleSync } from "./handlers/sync.js";
@@ -158,6 +159,11 @@ wss.on("connection", (ws, request) => {
       room.awareness.destroy();
       room.ydoc.destroy();
       rooms.delete(roomId);
+      // Defer so a reconnect in this tick can recreate the room first
+      setImmediate(() => {
+        if (rooms.has(roomId)) return;
+        compactRoom(roomId);
+      });
     }
   });
 });
