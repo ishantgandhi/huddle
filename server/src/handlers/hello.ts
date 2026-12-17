@@ -40,4 +40,5 @@ export function handleHello(
   });
   // Late joiners need to know whether a shared key is already active
   sendRoomEvent(ws, { type: "shared_key", active: room.sharedKey !== null });
+  sendRoomEvent(ws, { type: "locked", locked: room.locked });
 }

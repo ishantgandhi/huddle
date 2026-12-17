@@ -5,6 +5,8 @@ export type PresencePerson = {
   name: string;
   /** Unique 0–19 seat in the room (color + shape). */
   avatarSlot?: number;
+  /** True when this person proved host via hello (shared over awareness). */
+  isHost?: boolean;
 };
 export type ConnStatus = "connected" | "connecting" | "disconnected";
 export type RunStatus = "idle" | "running" | "done";
@@ -20,6 +22,7 @@ export type AwarenessUser = {
   name?: string;
   color?: string;
   avatarSlot?: number;
+  isHost?: boolean;
 };
 
 /** One turn from ydoc.getArray("messages"). */

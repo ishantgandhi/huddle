@@ -115,6 +115,9 @@ export function PeoplePanel({
                   >
                     {person.name}
                     {isYou && <span className="you"> (you)</span>}
+                    {person.isHost && (
+                      <span className="host-label"> · host</span>
+                    )}
                   </button>
                 )}
               </motion.li>
