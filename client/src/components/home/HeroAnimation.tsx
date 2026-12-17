@@ -16,8 +16,8 @@ import type { ClayzoPlayerProps } from "@clayzo/webgl-player/react";
 const BUNDLE_URL = "/huddle.clayzo";
 const VIDEO_URL = "/huddle.mp4";
 const POSTER_URL = "/huddle-poster.jpg";
-/** 6.0s at the bundle’s 240 ticks/sec — matches the ffmpeg poster frame. */
-const POSTER_TICK = 6 * 240;
+/** Reveal/play from the start. Mid-clip poster is only a static still (loading / reduced motion). */
+const POSTER_TICK = 0;
 
 type PlayerComponent = ComponentType<ClayzoPlayerProps>;
 
