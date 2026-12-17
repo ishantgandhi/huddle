@@ -1,0 +1,768 @@
+/* Landing page (route with no room id). Everything is scoped under .lp / lp-* */
+
+.lp {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+  background: #ffffff;
+  color: var(--text);
+}
+
+.lp h1,
+.lp h2,
+.lp h3,
+.lp p {
+  margin: 0;
+}
+
+.lp-wrap {
+  position: relative;
+  max-width: 68rem;
+  margin: 0 auto;
+}
+
+.lp-wrap-narrow {
+  max-width: 46rem;
+}
+
+/* —— Header —— */
+.lp-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: saturate(1.4) blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+
+.lp-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 68rem;
+  height: 3.25rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+.lp-logo {
+  font-family: Schoolbell, cursive;
+  font-size: 1.7rem;
+  line-height: 1;
+}
+
+/* —— Buttons / links —— */
+.lp-btn {
+  border: none;
+  border-radius: 12px;
+  padding: 0.8rem 1.4rem;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lp-btn-primary {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.lp-btn-primary:hover {
+  background: var(--accent-hover);
+}
+
+.lp-btn-sm {
+  padding: 0.45rem 0.9rem;
+  font-size: 0.85rem;
+}
+
+.lp-link {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+  padding: 0.5rem 0.25rem;
+  border-radius: 6px;
+}
+
+.lp-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.lp .lp-btn:focus-visible,
+.lp .lp-link:focus-visible,
+.lp .lp-faq button:focus-visible,
+.lp .lp-footer a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* —— Hero —— */
+.lp-hero {
+  padding: clamp(2.5rem, 7vw, 5rem) 1.25rem clamp(2rem, 6vw, 4rem);
+}
+
+.lp-hero-top {
+  position: relative;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0.5rem 0 0;
+  text-align: center;
+}
+
+.lp-h1 {
+  font-size: clamp(2.25rem, 7vw, 4rem);
+  font-weight: 600;
+  line-height: 1.07;
+  letter-spacing: -0.03em;
+}
+
+.lp-lead {
+  margin-top: 1.1rem !important;
+  font-size: clamp(1.02rem, 2.4vw, 1.2rem);
+  line-height: 1.55;
+  color: #4b5563;
+}
+
+.lp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: 1.75rem;
+}
+
+/* Decorative characters around the hero text / CTA */
+.lp-deco {
+  position: absolute;
+  pointer-events: none;
+}
+
+@media (max-width: 1100px) {
+  .lp-blob.lp-deco-wide {
+    display: none;
+  }
+}
+
+/* —— Characters: float + peek —— */
+.lp-blob {
+  display: inline-flex;
+  line-height: 0;
+}
+
+.lp-float {
+  animation: lp-float 5.5s ease-in-out var(--d, 0s) infinite;
+}
+
+@keyframes lp-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+.lp-peek {
+  position: absolute;
+  top: -30px;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.lp-peek-right {
+  right: 22px;
+}
+
+.lp-peek-left {
+  left: 22px;
+}
+
+/* —— Room mock —— */
+.lp-mock-wrap {
+  position: relative;
+  max-width: 42rem;
+  margin: clamp(2.5rem, 6vw, 3.5rem) auto 0;
+}
+
+.lp-mock {
+  position: relative;
+  z-index: 1;
+  text-align: left;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.06);
+  overflow: visible;
+}
+
+.lp-mock-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.lp-mock-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.lp-stack {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.lp-stack .avatar-svg + .avatar-svg {
+  margin-left: -9px;
+}
+
+.lp-stack-more {
+  margin-left: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.lp-mock-prompt {
+  padding: 1rem 1rem 1.1rem;
+}
+
+.lp-mock-label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.lp-mock-prompt p {
+  font-size: 1rem;
+  line-height: 2;
+}
+
+.lp-cursor {
+  position: relative;
+  display: inline-block;
+  width: 2px;
+  height: 1.15em;
+  margin: 0 1px;
+  vertical-align: text-bottom;
+  background: var(--c);
+}
+
+.lp-cursor-tag {
+  position: absolute;
+  bottom: 100%;
+  left: -1px;
+  padding: 1px 6px;
+  border-radius: 6px 6px 6px 0;
+  background: var(--c);
+  color: #111827;
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.lp-mock-reply {
+  padding: 0.9rem 1rem 1.1rem;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 20px 20px;
+  background: #f9fafb;
+}
+
+.lp-mock-reply-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.lp-mock-reply-head .lp-mock-label {
+  margin: 0;
+}
+
+.lp-streaming {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.lp-streaming i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+  animation: lp-pulse 1.4s ease-in-out infinite;
+}
+
+.lp-mock-reply p {
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: #374151;
+}
+
+.lp-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--text);
+  animation: lp-blink 1s steps(1) infinite;
+}
+
+@keyframes lp-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes lp-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* —— Sections —— */
+.lp-section {
+  padding: clamp(2.75rem, 7vw, 5rem) 1.25rem;
+}
+
+.lp-h2 {
+  margin-bottom: clamp(1.75rem, 4vw, 2.75rem) !important;
+  font-size: clamp(1.75rem, 4.6vw, 2.6rem);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.lp-grid {
+  display: grid;
+  gap: 3rem 1.25rem;
+}
+
+.lp-grid-why {
+  grid-template-columns: repeat(auto-fit, minmax(14.5rem, 1fr));
+  padding-top: 1.25rem;
+}
+
+.lp-grid-who {
+  grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
+  gap: 1.25rem;
+}
+
+.lp-grid-modes {
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1.25rem;
+}
+
+.lp-grid-road {
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1.25rem;
+}
+
+/* —— Cards —— */
+.lp-cell {
+  position: relative;
+}
+
+.lp-card {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  padding: 1.35rem 1.35rem 1.5rem;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+}
+
+.lp-card h3 {
+  margin-bottom: 0.45rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.lp-card p {
+  font-size: 0.95rem;
+  line-height: 1.55;
+  color: #4b5563;
+}
+
+.lp-card-small {
+  padding: 1.1rem 1.2rem 1.25rem;
+}
+
+.lp-card-small h3 {
+  font-size: 1rem;
+}
+
+.lp-inline {
+  margin-bottom: 0.6rem;
+}
+
+/* Cards in a row share one height; pin the "Best for" line to the bottom so the dividers align */
+.lp-card-mode {
+  display: flex;
+  flex-direction: column;
+}
+
+.lp-card-mode p:not(.lp-best) {
+  margin-bottom: 0.9rem;
+}
+
+.lp-card-mode .lp-best {
+  margin-top: auto;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+
+.lp-best strong {
+  color: var(--text);
+}
+
+/* Reuse the create-modal relation diagram, scaled up */
+.lp-mode-art {
+  height: 4.4rem;
+  margin-bottom: 0.9rem;
+  display: flex;
+  align-items: center;
+}
+
+.lp-mode-art .mode-diagram {
+  height: 2.5rem;
+  transform: scale(1.65);
+  transform-origin: left center;
+}
+
+.lp-card-road {
+  border: 2px dashed #cbd5e1;
+}
+
+.lp-tag {
+  display: inline-block;
+  margin-bottom: 0.7rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+/* —— Steps —— */
+.lp-steps {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-steps::before {
+  content: "";
+  position: absolute;
+  top: 1.25rem;
+  left: 12.5%;
+  right: 12.5%;
+  border-top: 2px dashed #cbd5e1;
+}
+
+.lp-step {
+  position: relative;
+  text-align: center;
+}
+
+.lp-step-n {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-bottom: 0.8rem;
+  border-radius: 50%;
+  background: var(--c);
+  color: #111827;
+  font-weight: 700;
+  box-shadow: 0 0 0 6px #ffffff;
+}
+
+.lp-step h3 {
+  margin-bottom: 0.3rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.lp-step p {
+  font-size: 0.93rem;
+  line-height: 1.5;
+  color: #4b5563;
+}
+
+/* —— Trust strip —— */
+.lp-trust-section {
+  padding: 0 1.25rem;
+}
+
+.lp-trust {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto !important;
+  padding: 0.95rem 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: #4b5563;
+  text-align: center;
+}
+
+/* Wrap into even lines instead of leaving a one-word orphan */
+.lp-trust span {
+  text-wrap: balance;
+}
+
+.lp-trust .avatar-svg {
+  flex-shrink: 0;
+}
+
+/* —— FAQ —— */
+.lp-faq-item {
+  border-bottom: 1px solid var(--border);
+}
+
+.lp-faq-item:first-child {
+  border-top: 1px solid var(--border);
+}
+
+.lp-faq h3 {
+  margin: 0;
+}
+
+.lp-faq button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 1.1rem 0.25rem;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lp-faq-mark {
+  position: relative;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+}
+
+.lp-faq-mark::before,
+.lp-faq-mark::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 6px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--muted);
+  transition: transform 0.2s ease;
+}
+
+.lp-faq-mark::after {
+  transform: rotate(90deg);
+}
+
+.lp-faq button[aria-expanded="true"] .lp-faq-mark::after {
+  transform: rotate(0deg);
+}
+
+.lp-faq [role="region"] p {
+  padding: 0 0.25rem 1.25rem;
+  max-width: 40rem;
+  font-size: 0.97rem;
+  line-height: 1.6;
+  color: #4b5563;
+}
+
+/* —— Final CTA + footer —— */
+.lp-final {
+  padding: clamp(3rem, 8vw, 5.5rem) 1.25rem;
+}
+
+.lp-final-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 12rem;
+  justify-content: center;
+  text-align: center;
+}
+
+.lp-final-inner .lp-h2 {
+  margin-bottom: 1.5rem !important;
+  font-size: clamp(2rem, 6vw, 3.25rem);
+}
+
+.lp-footer {
+  border-top: 1px solid var(--border);
+  padding: 1.25rem;
+}
+
+.lp-footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  max-width: 68rem;
+  margin: 0 auto;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.lp-footer a {
+  color: #374151;
+  font-weight: 500;
+  text-underline-offset: 3px;
+}
+
+/* —— Scroll reveal (only hides content once JS has set it up) —— */
+.reveal-ready .reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 0.55s ease,
+    transform 0.55s ease;
+}
+
+.reveal-ready .reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* —— Responsive —— */
+@media (max-width: 860px) {
+  .lp-steps {
+    grid-template-columns: 1fr;
+    gap: 1.75rem;
+  }
+
+  .lp-steps::before {
+    top: 1.25rem;
+    bottom: 1.25rem;
+    left: 1.25rem;
+    right: auto;
+    border-top: none;
+    border-left: 2px dashed #cbd5e1;
+  }
+
+  .lp-step {
+    padding-left: 3.6rem;
+    text-align: left;
+  }
+
+  .lp-step-n {
+    position: absolute;
+    left: 0;
+    top: 0;
+    margin: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .lp-header-inner,
+  .lp-hero,
+  .lp-section,
+  .lp-final,
+  .lp-footer {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .lp-trust-section {
+    padding: 0 1rem;
+  }
+
+  .lp-trust {
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 1rem 1.1rem;
+  }
+
+  .lp-final-inner .lp-deco {
+    display: none;
+  }
+
+  .lp-mock-prompt p {
+    font-size: 0.95rem;
+  }
+
+  .lp-peek-right {
+    right: 14px;
+  }
+
+  .lp-peek-left {
+    left: 14px;
+  }
+}
+
+/* —— Reduced motion: no float, blink, pulse, reveal, or smooth scroll —— */
+@media (prefers-reduced-motion: reduce) {
+  .lp {
+    scroll-behavior: auto;
+  }
+
+  .lp-float,
+  .lp-caret,
+  .lp-streaming i,
+  .lp .avatar-body,
+  .lp .avatar-eyes,
+  .lp .avatar-pupils {
+    animation: none;
+  }
+
+  .reveal-ready .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .lp-faq-mark::before,
+  .lp-faq-mark::after {
+    transition: none;
+  }
+}
