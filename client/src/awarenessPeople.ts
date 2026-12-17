@@ -15,7 +15,11 @@ export function peopleFromAwareness(
         ...(typeof user.avatarSlot === "number"
           ? { avatarSlot: user.avatarSlot }
           : {}),
+        ...(user.isHost ? { isHost: true } : {}),
       });
+    } else if (user.isHost) {
+      // Another tab of the same user may be the host socket
+      byId.get(user.userId)!.isHost = true;
     }
   }
   return Array.from(byId.values());
