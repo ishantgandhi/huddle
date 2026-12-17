@@ -209,7 +209,7 @@
   aspect-ratio: 16 / 9;
   border-radius: 20px;
   overflow: hidden;
-  background: #f3f4f6;
+  background: #ffffff;
   box-shadow: 0 12px 36px rgba(15, 23, 42, 0.06);
   border: 1px solid var(--border);
   line-height: 0;
@@ -221,6 +221,11 @@
   width: 100%;
   height: auto;
   border-radius: 20px;
+}
+
+.lp-anim-poster {
+  height: 100%;
+  background: #ffffff;
 }
 
 .lp-anim-player canvas {

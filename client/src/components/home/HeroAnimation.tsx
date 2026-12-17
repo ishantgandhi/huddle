@@ -15,8 +15,7 @@ import type { ClayzoPlayerProps } from "@clayzo/webgl-player/react";
 
 const BUNDLE_URL = "/huddle.clayzo";
 const VIDEO_URL = "/huddle.mp4";
-const POSTER_URL = "/huddle-poster.jpg";
-/** Reveal/play from the start. Mid-clip poster is only a static still (loading / reduced motion). */
+/** Tick 0 is a white frame — matches the blank loading poster. */
 const POSTER_TICK = 0;
 
 type PlayerComponent = ComponentType<ClayzoPlayerProps>;
@@ -36,16 +35,7 @@ function hasWebGL2(): boolean {
 }
 
 function PosterFrame() {
-  return (
-    <img
-      className="lp-anim-media"
-      src={POSTER_URL}
-      alt=""
-      width={1280}
-      height={720}
-      decoding="async"
-    />
-  );
+  return <div className="lp-anim-media lp-anim-poster" aria-hidden />;
 }
 
 function VideoFallback() {
@@ -53,7 +43,6 @@ function VideoFallback() {
     <video
       className="lp-anim-media"
       src={VIDEO_URL}
-      poster={POSTER_URL}
       autoPlay
       loop
       muted
