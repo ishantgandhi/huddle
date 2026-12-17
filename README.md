@@ -18,7 +18,7 @@ The host picks a mode when creating the room. The server enforces it.
 
 ## How it works
 
-Sync runs over a WebSocket server I wrote myself (no PartyKit or Liveblocks), backed by Yjs. Every document update is appended to a SQLite log. When the last client leaves, that log is compacted into one row. When the room reopens, the log is replayed so the prompt comes back. A run lock keeps only one model stream going at a time; a second Run while one is in flight gets a busy response.
+Sync runs over a WebSocket server backed by Yjs. Every document update is appended to a SQLite log. When the last client leaves, that log is compacted into one row. When the room reopens, the log is replayed so the prompt comes back. A run lock keeps only one model stream going at a time; a second Run while one is in flight gets a busy response.
 
 ## Run locally
 
