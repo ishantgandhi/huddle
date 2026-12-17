@@ -21,6 +21,19 @@
   overflow: hidden;
 }
 
+.app-screen {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.app-screen-room {
+  overflow: hidden;
+}
+
 /* —— Top bar —— */
 .topbar {
   display: grid;
@@ -117,8 +130,7 @@
   gap: 0.5rem;
 }
 
-.mode-label,
-.host-chip {
+.mode-label {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -129,17 +141,6 @@
   font-weight: 500;
   white-space: nowrap;
   color: var(--muted);
-}
-
-.host-chip {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
-.invite-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
 }
 
 .btn-invite {
@@ -162,6 +163,103 @@
 .btn-invite:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.lock-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.btn-lock-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: #f5c542;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+button.btn-lock-icon:hover {
+  color: #d4a017;
+}
+
+.btn-lock-icon.is-locked {
+  color: #f5c542;
+}
+
+button.btn-lock-icon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.lock-burst {
+  position: absolute;
+  inset: -0.85rem;
+  pointer-events: none;
+}
+
+.lock-burst-ray {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: 9px;
+  margin-left: -1px;
+  margin-top: -4.5px;
+  border-radius: 1px;
+  background: #f5c542;
+  transform-origin: center center;
+  animation: lock-ray-burst 0.9s ease-out forwards;
+  transform: rotate(var(--ray-angle)) translateY(-11px) scaleY(0.35);
+  opacity: 0;
+}
+
+@keyframes lock-ray-burst {
+  0% {
+    opacity: 0.95;
+    transform: rotate(var(--ray-angle)) translateY(-9px) scaleY(0.35);
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--ray-angle)) translateY(-22px) scaleY(1);
+  }
+}
+
+.lock-celebrate-text {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 50%;
+  z-index: 60;
+  margin: 0;
+  padding: 0.4rem 0.7rem;
+  border-radius: 8px;
+  background: #111827;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+
+.invite-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
 }
 
 .toast-invite {
@@ -280,15 +378,32 @@
   }
 }
 
-.avatar-stack-item {
+.avatar-stack-wrap {
+  position: relative;
+  display: inline-flex;
   margin-left: -10px;
+}
+
+.avatar-stack-wrap:first-child {
+  margin-left: 0;
+}
+
+.avatar-stack-item {
   border-radius: 50%;
   box-shadow: 0 0 0 2px #ffffff;
   background: #ffffff;
 }
 
-.avatar-stack-item:first-child {
-  margin-left: 0;
+.avatar-host-crown {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  z-index: 2;
+  width: 20px;
+  height: 18px;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 2px 2px rgba(15, 23, 42, 0.28));
+  pointer-events: none;
 }
 
 .msg-avatar {
@@ -686,6 +801,12 @@
   font-size: 0.85rem;
 }
 
+.people-list .host-label {
+  color: #d4a017;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
 .rename-input {
   flex: 1;
   min-width: 0;
@@ -754,6 +875,25 @@
   background: #ffffff;
 }
 
+.join-blocked {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: center;
+  overflow: hidden;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.join-modal button[type="submit"]:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .join-modal h2 {
   margin: 0;
   font-size: 1.15rem;
@@ -801,10 +941,35 @@
   font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
+  transition: opacity 0.25s ease, background 0.2s ease;
 }
 
 .join-modal button[type="submit"]:hover {
   background: var(--accent-hover);
+}
+
+.join-create-room {
+  width: 100%;
+  margin: 0;
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.join-create-room:hover {
+  background: #f9fafb;
+}
+
+.join-create-room:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .join-mode {
