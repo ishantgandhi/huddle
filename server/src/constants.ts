@@ -10,10 +10,13 @@ export const MSG_RUN = 4;
 /** Server sends run start/chunk/end/error/snapshot events. Used in protocol.ts. */
 export const MSG_RUN_EVENT = 5;
 
+/** Client sends hello message to the server. Used in index.ts and handlers/hello.ts. */
 export const MSG_HELLO = 6;
 
+/** Server sends room event to the client. Used in rooms.ts and handlers/room.ts. */
 export const MSG_ROOM_EVENT = 7;
 
+/** Server sends share key to the client. Used in rooms.ts and handlers/share.ts. */
 export const MSG_SHARE_KEY= 8;
 
 /** Max chat turns sent to the model (then trimmed/merged). Used by history.ts. */
