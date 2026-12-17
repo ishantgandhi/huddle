@@ -1,4 +1,4 @@
-import { useState, type RefObject } from "react";
+import { useState, type RefCallback } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Avatar } from "../avatar";
 import { useRoomSettings } from "../roomSettings";
@@ -23,7 +23,7 @@ export function Composer({
   promptEmpty,
 }: {
   people: PresencePerson[];
-  editorRef: RefObject<HTMLDivElement | null>;
+  editorRef: RefCallback<HTMLDivElement>;
   apiKey: string;
   apiKeyDraft: string;
   setApiKeyDraft: (value: string) => void;
@@ -70,9 +70,9 @@ export function Composer({
   return (
     <motion.div
       className="composer-dock"
-      initial={reduce ? false : { opacity: 0, y: 12 }}
+      initial={false}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
     >
       <div className="composer-inner">
         <div className="presence-row" aria-hidden={people.length === 0}>

@@ -150,9 +150,9 @@ export function TopBar({
   return (
       <motion.header
         className="topbar"
-        initial={reduce ? false : { opacity: 0, y: -8 }}
+        initial={false}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       >
         <h1 className="logo">Huddle</h1>
         {editingRoomName ? (
