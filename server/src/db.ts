@@ -1,10 +1,12 @@
 import Database from "better-sqlite3";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { config } from "./config.js";
 import { MODES, type Mode } from "./types.js";
 
-const dbPath = join(dirname(fileURLToPath(import.meta.url)), "../huddle.db");
-const db = new Database(dbPath);
+// better-sqlite3 won't create missing folders
+mkdirSync(dirname(config.DB_PATH), { recursive: true });
+const db = new Database(config.DB_PATH);
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS updates (

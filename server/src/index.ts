@@ -1,15 +1,13 @@
-// Entry point: loads env, builds HTTP + WebSocket servers, and wires connections. Started by npm run dev.
+// Entry point: builds HTTP(S) + WebSocket servers and wires connections. Started by npm run dev / npm start.
 
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
-import { config as loadEnv } from "dotenv";
 import { WebSocketServer } from "ws";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import * as syncProtocol from "y-protocols/sync";
 import * as awarenessProtocol from "y-protocols/awareness";
 import { MSG_SYNC, MSG_AWARENESS, MSG_RUN, MSG_HELLO, MSG_SHARE_KEY } from "./constants.js";
-import { createHttpsServer } from "./http.js";
+import { config } from "./config.js";
+import { createAppServer, usesTls } from "./http.js";
 import { alive, startHeartbeat } from "./heartbeat.js";
 import { rooms, createRoom } from "./rooms.js";
 import { parseRunOptions, sendRoomEvent, sendRunEvent } from "./protocol.js";
@@ -20,17 +18,10 @@ import handleShareKey from "./handlers/sharekey.js";
 import { handleRun, stopRoomRun } from "./handlers/run.js";
 import type { RunOptions } from "./types.js";
 
-/** Absolute path of this file's folder, used to find server/.env. */
-const __dirname = dirname(fileURLToPath(import.meta.url));
-loadEnv({ path: join(__dirname, "../.env") });
+/** HTTP(S) server shared with the WebSocket layer. */
+const server = createAppServer();
 
-/** Port the HTTPS and WebSocket servers listen on. */
-const PORT = 1234;
-
-/** HTTPS server shared with the WebSocket layer. */
-const server = createHttpsServer();
-
-/** WebSocket server attached to the HTTPS server. */
+/** WebSocket server attached to the HTTP(S) server. */
 const wss = new WebSocketServer({ server, maxPayload: 1_000_000 });
 startHeartbeat(wss);
 
@@ -171,6 +162,9 @@ wss.on("connection", (ws, request) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`server listening on https://localhost:${PORT}`);
+server.listen(config.PORT, config.HOST, () => {
+  const scheme = usesTls ? "https" : "http";
+  console.log(
+    `server listening on ${scheme}://${config.HOST ?? "localhost"}:${config.PORT}`,
+  );
 });

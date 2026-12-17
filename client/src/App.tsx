@@ -16,6 +16,7 @@ import { HomeScreen } from "./components/HomeScreen";
 import { JoinModal } from "./components/JoinModal";
 import { PeoplePanel } from "./components/PeoplePanel";
 import { TopBar } from "./components/TopBar";
+import { SERVER_URL, WS_URL } from "./config";
 import { generateHostToken, loadHostToken, saveHostToken } from "./hostToken";
 import { loadIdentity, normalizeName, saveName } from "./identity";
 import {
@@ -103,7 +104,7 @@ function App() {
   const ready = Boolean(name) && room !== null;
 
   useEffect(() => {
-    fetch("https://localhost:1234/health")
+    fetch(`${SERVER_URL}/health`)
       .then((res) => {
         if (!res.ok) throw new Error("bad response");
         return res.json();
@@ -214,11 +215,7 @@ function App() {
     ytext.observe(syncPromptEmpty);
     syncPromptEmpty();
 
-    const provider = new WebsocketProvider(
-      "wss://localhost:1234",
-      room,
-      ydoc,
-    );
+    const provider = new WebsocketProvider(WS_URL, room, ydoc);
     providerRef.current = provider;
 
     const onStatus = ({ status }: { status: ConnStatus }) => {
