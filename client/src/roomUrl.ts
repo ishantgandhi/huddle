@@ -24,6 +24,15 @@ export function getRoomFromUrl(): string | null {
   );
 }
 
+/** URL room if present; otherwise generate one, write it with replaceState, return it. */
+export function resolveRoomId(): string {
+  const existing = getRoomFromUrl();
+  if (existing) return existing;
+  const roomId = crypto.randomUUID();
+  setRoomInUrl(roomId);
+  return roomId;
+}
+
 /** Trim, cap at 40, empty → "Untitled huddle". */
 export function normalizeRoomName(raw: string): string {
   return raw.trim().slice(0, MAX_ROOM_NAME_LENGTH) || DEFAULT_ROOM_NAME;

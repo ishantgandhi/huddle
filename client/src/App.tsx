@@ -16,7 +16,7 @@ import {
   DEFAULT_ROOM_NAME,
   getRoomFromUrl,
   normalizeRoomName,
-  setRoomInUrl,
+  resolveRoomId,
 } from "./roomUrl";
 import {
   DEFAULT_ROOM_SETTINGS,
@@ -35,7 +35,7 @@ import { sendRoomLock, sendRun, sendShareKey } from "./session/wsSend";
 import "./App.css";
 
 function App() {
-  const parentRef = useRef<HTMLDivElement>(null);
+  const [editorHost, setEditorHost] = useState<HTMLDivElement | null>(null);
   const providerRef = useRef<WebsocketProvider | null>(null);
   const metaRef = useRef<Y.Map<unknown> | null>(null);
   const pendingRoomNameRef = useRef<string | null>(null);
@@ -105,7 +105,7 @@ function App() {
     room,
     name,
     userId,
-    parentRef,
+    editorHost,
     providerRef,
     metaRef,
     pendingRoomNameRef,
@@ -175,12 +175,11 @@ function App() {
     saveName(nextName);
     setName(nextName);
     if (room === null) {
-      const roomId = crypto.randomUUID();
+      const roomId = resolveRoomId();
       const token = generateHostToken();
       saveHostToken(roomId, token);
       claimModeRef.current = mode ?? null;
       pendingRoomNameRef.current = roomTitle ?? DEFAULT_ROOM_NAME;
-      setRoomInUrl(roomId);
       setRoom(roomId);
     }
   }
@@ -316,7 +315,7 @@ function App() {
                 runOutput={runOutput}
                 runStats={runStats}
                 activeRunId={activeRunId}
-                parentRef={parentRef}
+                editorRef={setEditorHost}
                 apiKey={apiKey}
                 apiKeyDraft={apiKeyDraft}
                 setApiKeyDraft={setApiKeyDraft}

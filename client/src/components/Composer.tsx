@@ -1,4 +1,4 @@
-import { useState, type RefObject } from "react";
+import { useState, type RefCallback } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Avatar } from "../avatar";
 import { useRoomSettings } from "../roomSettings";
@@ -23,7 +23,7 @@ export function Composer({
   promptEmpty,
 }: {
   people: PresencePerson[];
-  editorRef: RefObject<HTMLDivElement | null>;
+  editorRef: RefCallback<HTMLDivElement>;
   apiKey: string;
   apiKeyDraft: string;
   setApiKeyDraft: (value: string) => void;
