@@ -1,7 +1,7 @@
 import type {
   Dispatch,
   MutableRefObject,
-  RefCallback,
+  RefObject,
   SetStateAction,
 } from "react";
 import { AnimatePresence } from "framer-motion";
@@ -42,7 +42,7 @@ export function RoomScreen({
   runOutput,
   runStats,
   activeRunId,
-  editorRef,
+  parentRef,
   apiKey,
   apiKeyDraft,
   setApiKeyDraft,
@@ -86,7 +86,7 @@ export function RoomScreen({
   runOutput: string;
   runStats: RunStats | null;
   activeRunId: string | null;
-  editorRef: RefCallback<HTMLDivElement>;
+  parentRef: RefObject<HTMLDivElement | null>;
   apiKey: string;
   apiKeyDraft: string;
   setApiKeyDraft: (value: string) => void;
@@ -149,7 +149,7 @@ export function RoomScreen({
 
       <Composer
         people={people}
-        editorRef={editorRef}
+        editorRef={parentRef}
         apiKey={apiKey}
         apiKeyDraft={apiKeyDraft}
         setApiKeyDraft={setApiKeyDraft}

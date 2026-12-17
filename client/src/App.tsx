@@ -35,7 +35,7 @@ import { sendRoomLock, sendRun, sendShareKey } from "./session/wsSend";
 import "./App.css";
 
 function App() {
-  const [editorHost, setEditorHost] = useState<HTMLDivElement | null>(null);
+  const parentRef = useRef<HTMLDivElement>(null);
   const providerRef = useRef<WebsocketProvider | null>(null);
   const metaRef = useRef<Y.Map<unknown> | null>(null);
   const pendingRoomNameRef = useRef<string | null>(null);
@@ -105,7 +105,7 @@ function App() {
     room,
     name,
     userId,
-    editorHost,
+    parentRef,
     providerRef,
     metaRef,
     pendingRoomNameRef,
@@ -257,7 +257,7 @@ function App() {
   return (
     <RoomSettingsProvider value={roomSettings}>
       <div className="app">
-        <AnimatePresence mode="wait">
+        <AnimatePresence>
           {screen === "home" && (
             <motion.div key="home" className="app-screen" {...pageMotion}>
               <HomeScreen onStart={() => setCreating(true)} />
@@ -291,6 +291,7 @@ function App() {
               key="room"
               className="app-screen app-screen-room"
               {...pageMotion}
+              initial={false}
             >
               <RoomScreen
                 room={room}
@@ -315,7 +316,7 @@ function App() {
                 runOutput={runOutput}
                 runStats={runStats}
                 activeRunId={activeRunId}
-                editorRef={setEditorHost}
+                parentRef={parentRef}
                 apiKey={apiKey}
                 apiKeyDraft={apiKeyDraft}
                 setApiKeyDraft={setApiKeyDraft}

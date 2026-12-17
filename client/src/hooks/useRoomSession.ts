@@ -2,6 +2,7 @@ import {
   useEffect,
   type Dispatch,
   type MutableRefObject,
+  type RefObject,
   type SetStateAction,
 } from "react";
 import * as Y from "yjs";
@@ -39,7 +40,7 @@ export function useRoomSession(opts: {
   room: string | null;
   name: string | null;
   userId: string;
-  editorHost: HTMLDivElement | null;
+  parentRef: RefObject<HTMLDivElement | null>;
   providerRef: MutableRefObject<WebsocketProvider | null>;
   metaRef: MutableRefObject<Y.Map<unknown> | null>;
   pendingRoomNameRef: MutableRefObject<string | null>;
@@ -70,7 +71,7 @@ export function useRoomSession(opts: {
     room,
     name,
     userId,
-    editorHost,
+    parentRef,
     providerRef,
     metaRef,
     pendingRoomNameRef,
@@ -98,7 +99,9 @@ export function useRoomSession(opts: {
   } = opts;
 
   useEffect(() => {
-    if (!ready || !name || !room || !editorHost) return;
+    if (!ready || !name || !room) return;
+    const parent = parentRef.current;
+    if (!parent) return;
 
     setConnStatus("connecting");
     setRunStatus("idle");
@@ -285,7 +288,7 @@ export function useRoomSession(opts: {
       extensions: [basicSetup, yCollab(ytext, provider.awareness)],
     });
 
-    const view = new EditorView({ state, parent: editorHost });
+    const view = new EditorView({ state, parent });
 
     return () => {
       cancelPendingAndClearBuffer();
@@ -303,5 +306,5 @@ export function useRoomSession(opts: {
       if (metaRef.current === ymeta) metaRef.current = null;
       if (providerRef.current === provider) providerRef.current = null;
     };
-  }, [room, userId, ready, editorHost]); // renames use the awareness effect, not a reconnect
+  }, [room, userId, ready]); // renames use the awareness effect, not a reconnect
 }
